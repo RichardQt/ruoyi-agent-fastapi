@@ -192,7 +192,7 @@
       </el-table-column>
       <el-table-column
         :label="t('plugin.ai:actions')"
-        width="180"
+        width="230"
         align="center"
         class-name="small-padding fixed-width"
       >
@@ -204,6 +204,16 @@
             @click="handleUpdate(scope.row)"
             v-hasPermi="['ai:model:edit']"
             >{{ t('plugin.ai:edit') }}</el-button
+          >
+          <el-button
+            link
+            type="primary"
+            :icon="Connection"
+            :loading="testingIds.has(scope.row.modelId)"
+            :disabled="scope.row.status !== '0'"
+            @click="handleTest(scope.row)"
+            v-hasPermi="['ai:model:test']"
+            >{{ t('plugin.ai:test') }}</el-button
           >
           <el-button
             link
@@ -430,8 +440,10 @@
 
 <script setup name="AiModel">
 import { useLocaleForm } from '@/composables/useLocaleForm'
+import { Connection } from '@element-plus/icons-vue'
 import { t } from '../../i18n'
 import { listModel, addModel, delModel, getModel, updateModel } from '../../api/model'
+import { testAgentModel } from '../../api/agent'
 
 const { proxy } = getCurrentInstance()
 useLocaleForm(computed(() => proxy.$refs.modelRef))
@@ -601,6 +613,33 @@ function handleDelete(row) {
       proxy.$modal.msgSuccess(t('plugin.ai:deletedSuccessfully'))
     })
     .catch(() => {})
+}
+
+/** 测试模型连通性 */
+const testingIds = ref(new Set())
+
+async function handleTest(row) {
+  if (testingIds.value.has(row.modelId)) {
+    return
+  }
+  testingIds.value = new Set([...testingIds.value, row.modelId])
+  try {
+    const response = await testAgentModel(row.modelId)
+    const data = response.data || {}
+    const seconds = data.elapsedSeconds != null ? `${data.elapsedSeconds}s` : ''
+    proxy.$modal.msgSuccess(
+      t('plugin.ai:testSuccess', {
+        name: row.modelName || row.modelCode,
+        duration: seconds,
+      })
+    )
+  } finally {
+    const next = new Set(testingIds.value)
+    next.delete(row.modelId)
+    testingIds.value = next
+    // 测试会顺带同步凭证，刷新列表展示最新同步状态
+    getList()
+  }
 }
 
 getList()

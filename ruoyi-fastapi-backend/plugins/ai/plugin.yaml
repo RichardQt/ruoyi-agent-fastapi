@@ -1,14 +1,17 @@
 manifestVersion: 1
 id: ai
 name: AI 管理
-version: 0.1.0
-description: AI 模型管理与智能对话插件。
+version: 0.2.2
+description: AI 平台插件：模型管理、智能体、知识库与编排（AgentScope 运行时）。
 
 metadata:
   category: ai
   tags:
     - ai
     - chat
+    - agent
+    - knowledge
+    - orchestration
   author: insistence
   license: MIT
 
@@ -19,6 +22,10 @@ backend:
   migrations:
     - migrations/mysql/001_init.sql
     - migrations/postgresql/001_init.sql
+    - migrations/mysql/002_agent_platform.sql
+    - migrations/postgresql/002_agent_platform.sql
+    - migrations/mysql/003_knowledge_route_name.sql
+    - migrations/postgresql/003_knowledge_route_name.sql
   seeds:
     - seeds/mysql/ai_provider_type.sql
     - seeds/postgresql/ai_provider_type.sql
@@ -53,15 +60,85 @@ frontend:
           type: C
           orderNum: 1
           icon: ai-model
-        - name: AI 对话
+    - name: 知识库
+      nameI18n:
+        en-US: Knowledge Base
+      path: knowledge
+      component: Layout
+      perms: ''
+      type: M
+      orderNum: 5
+      icon: documentation
+      children:
+        - name: 知识库管理
           nameI18n:
-            en-US: AI chat
+            en-US: Knowledge Base Management
+          path: index
+          component: plugin/ai/knowledge/index
+          routeName: KnowledgeBase
+          perms: ai:knowledge:list
+          type: C
+          orderNum: 1
+          icon: documentation
+        - name: 知识库对话
+          nameI18n:
+            en-US: Knowledge Base Chat
           path: chat
-          component: plugin/ai/chat/index
-          routeName: AiChat
-          perms: ai:chat:list
+          component: plugin/ai/knowledge-chat/index
+          routeName: KnowledgeChat
+          perms: ai:knowledge:chat
           type: C
           orderNum: 2
+          icon: ai-chat
+        - name: 知识图谱
+          nameI18n:
+            en-US: Knowledge Graph
+          path: graph
+          component: plugin/ai/knowledge-graph/index
+          routeName: KnowledgeGraph
+          perms: ai:knowledge:graph
+          type: C
+          orderNum: 3
+          icon: tree-table
+    - name: 智能体
+      nameI18n:
+        en-US: Agents
+      path: agent
+      component: Layout
+      perms: ''
+      type: M
+      orderNum: 6
+      icon: people
+      children:
+        - name: 智能体编排
+          nameI18n:
+            en-US: Agent Orchestration
+          path: orchestration
+          component: plugin/ai/orchestration/index
+          routeName: AgentOrchestration
+          perms: ai:agent:orchestration
+          type: C
+          orderNum: 1
+          icon: build
+        - name: 智能体应用
+          nameI18n:
+            en-US: Agent Apps
+          path: apps
+          component: plugin/ai/apps/index
+          routeName: AgentApp
+          perms: ai:agent:app
+          type: C
+          orderNum: 2
+          icon: component
+        - name: 智能体对话
+          nameI18n:
+            en-US: Agent Chat
+          path: chat
+          component: plugin/ai/agent-chat/index
+          routeName: AgentChat
+          perms: ai:agent:chat
+          type: C
+          orderNum: 3
           icon: ai-chat
 
 permissions:
@@ -85,25 +162,45 @@ permissions:
     name: 查询模型
     nameI18n:
       en-US: View models
+  - code: ai:model:test
+    name: 测试模型
+    nameI18n:
+      en-US: Test models
   - code: ai:chat:list
     name: AI 对话
     nameI18n:
       en-US: AI chat
+  - code: ai:agent:chat
+    name: 智能体对话
+    nameI18n:
+      en-US: Agent chat
+  - code: ai:agent:sync
+    name: 模型同步
+    nameI18n:
+      en-US: Sync models
+  - code: ai:agent:orchestration
+    name: 智能体编排
+    nameI18n:
+      en-US: Agent orchestration
+  - code: ai:agent:app
+    name: 智能体应用
+    nameI18n:
+      en-US: Agent apps
+  - code: ai:knowledge:list
+    name: 知识库管理
+    nameI18n:
+      en-US: Manage knowledge bases
+  - code: ai:knowledge:chat
+    name: 知识库对话
+    nameI18n:
+      en-US: Knowledge base chat
+  - code: ai:knowledge:graph
+    name: 知识图谱
+    nameI18n:
+      en-US: Knowledge graph
 
 dependencies:
-  python:
-    - agno==2.8.6
-    - anthropic==0.120.2
-    - cerebras-cloud-sdk==1.91.0
-    - cohere==7.0.8
-    - google-genai==2.16.0
-    - groq==1.6.0
-    - litellm==1.94.0
-    - llama-api-client==0.6.0
-    - mistralai==2.10.1
-    - ollama==0.6.2
-    - openai==2.52.0
-    - portkey-ai==2.3.4
+  python: []
   frontend:
     vue2:
       npm:

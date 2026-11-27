@@ -7,6 +7,7 @@ from common.vo import CrudResponseModel, PageModel
 from exceptions.exception import ServiceException
 from plugins.ai.dao.ai_model_dao import AiModelDao
 from plugins.ai.entity.vo.ai_model_vo import AiModelModel, AiModelPageQueryModel, DeleteAiModelModel
+from plugins.ai.service.ai_agent_sync_service import AiAgentSyncService
 from utils.common_util import CamelCaseUtil
 from utils.crypto_util import CryptoUtil
 
@@ -58,7 +59,7 @@ class AiModelService:
         :return: 校验结果
         """
         ai_models = await AiModelDao.get_ai_model_list(
-            query_db, AiModelModel(modelId=model_id), data_scope_sql, is_page=False
+            query_db, AiModelPageQueryModel(modelId=model_id), data_scope_sql, is_page=False
         )
         if ai_models:
             return CrudResponseModel(is_success=True, message='校验通过', msg_key='common.validated')
@@ -106,12 +107,12 @@ class AiModelService:
             try:
                 await AiModelDao.edit_ai_model_dao(query_db, edit_ai_model)
                 await query_db.commit()
-                return CrudResponseModel(is_success=True, message='修改成功', msg_key='common.modified')
             except Exception as e:
                 await query_db.rollback()
                 raise e
-        else:
-            raise ServiceException(message='AI模型不存在', msg_key='ai.model.missing', domain='plugin.ai')
+            await AiAgentSyncService.sync_model_after_edit(query_db, page_object.model_id)
+            return CrudResponseModel(is_success=True, message='修改成功', msg_key='common.modified')
+        raise ServiceException(message='AI模型不存在', msg_key='ai.model.missing', domain='plugin.ai')
 
     @classmethod
     async def delete_ai_model_services(
@@ -130,12 +131,14 @@ class AiModelService:
                 for model_id in model_id_list:
                     await AiModelDao.delete_ai_model_dao(query_db, AiModelModel(modelId=model_id))
                 await query_db.commit()
-                return CrudResponseModel(is_success=True, message='删除成功', msg_key='common.deleted')
             except Exception as e:
                 await query_db.rollback()
                 raise e
-        else:
-            raise ServiceException(message='传入AI模型id为空', msg_key='ai.model.idRequired', domain='plugin.ai')
+            await AiAgentSyncService.cleanup_deleted_models(
+                query_db, [int(mid) for mid in model_id_list if str(mid).strip().isdigit()]
+            )
+            return CrudResponseModel(is_success=True, message='删除成功', msg_key='common.deleted')
+        raise ServiceException(message='传入AI模型id为空', msg_key='ai.model.idRequired', domain='plugin.ai')
 
     @classmethod
     async def ai_model_detail_services(cls, query_db: AsyncSession, model_id: int) -> AiModelModel:

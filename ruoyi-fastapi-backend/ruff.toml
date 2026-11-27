@@ -2,6 +2,7 @@ line-length = 120
 show-fixes = true
 target-version = "py310"
 unsafe-fixes = true
+exclude = ["plugins/ai/legacy"]
 
 [lint]
 select = [

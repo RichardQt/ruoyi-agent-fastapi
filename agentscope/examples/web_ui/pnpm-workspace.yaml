@@ -1,0 +1,20 @@
+packages:
+    - frontend
+    - backend
+
+patchedDependencies:
+    '@ricky0123/vad-web@0.0.31': patches/@ricky0123__vad-web@0.0.31.patch
+
+allowBuilds:
+    msw: false
+    protobufjs: false
+    sharp: false
+    unrs-resolver: false
+
+ignoredBuiltDependencies:
+    - msw
+
+# Exempt our own first-party package from pnpm's minimumReleaseAge
+# supply-chain gate, so freshly published versions install immediately.
+minimumReleaseAgeExclude:
+    - '@agentscope-ai/agentscope'

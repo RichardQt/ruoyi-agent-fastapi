@@ -156,3 +156,15 @@ cython_debug/
 
 # Backend development-only translation tool dependencies
 /ruoyi-fastapi-backend/.x18n/tooling/node_modules/
+
+# Local service runtime state (PID files)
+/.run/
+
+# CodeGraph index
+/.codegraph/
+
+# AgentScope sidecar
+/ai-service/.venv/
+/ai-service/.env
+/ai-service/data/
+/ai-service/logs/

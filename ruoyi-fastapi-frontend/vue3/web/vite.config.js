@@ -42,9 +42,9 @@ export default defineConfig(({ mode, command }) => {
     },
     // vite 相关配置
     server: {
-      port: 80,
+      port: 8080,
       host: true,
-      open: true,
+      open: false,
       proxy: {
         [`${pluginBase}/apps/`]: {
           target: 'http://127.0.0.1:9099',

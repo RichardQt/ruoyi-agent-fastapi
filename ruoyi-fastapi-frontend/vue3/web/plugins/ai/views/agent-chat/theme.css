@@ -1,0 +1,225 @@
+/*
+ * Agent workbench design system tokens.
+ * Calibrated to one radius family, one type scale, neutral surfaces with a single accent,
+ * and purposeful micro-motion — inheriting Element Plus primary/dark mode while isolating
+ * RuoYi global tag rules (aside/label) that would leak in.
+ */
+.agent-chat-theme {
+  /* Layout geometry */
+  --chat-rail-width: 268px;
+  --chat-inspector-width: 332px;
+  --chat-header-height: 56px;
+  --chat-content-max: 820px;
+  --chat-gutter: 28px;
+
+  /* Single radius family */
+  --chat-radius-xs: 6px;
+  --chat-radius-sm: 8px;
+  --chat-radius-md: 12px;
+  --chat-radius-lg: 16px;
+  --chat-radius-pill: 999px;
+
+  /* Type scale */
+  --chat-fs-display: 28px;
+  --chat-fs-title: 15px;
+  --chat-fs-body: 15.5px;
+  --chat-fs-ui: 13.5px;
+  --chat-fs-sub: 13px;
+  --chat-fs-meta: 12px;
+  --chat-fs-label: 11px;
+
+  /* Neutral surface ladder (light) */
+  --chat-canvas: var(--el-bg-color);
+  --chat-rail: color-mix(in srgb, var(--el-fill-color-lighter) 68%, var(--el-bg-color));
+  --chat-surface: var(--el-bg-color-overlay);
+  --chat-fill: color-mix(in srgb, var(--el-text-color-primary) 5.5%, transparent);
+  --chat-fill-subtle: color-mix(in srgb, var(--el-text-color-primary) 2.8%, var(--chat-canvas));
+  --chat-code-bg: color-mix(in srgb, var(--el-fill-color-light) 78%, var(--el-bg-color));
+
+  /* Hairlines & ink contrast */
+  --chat-border: color-mix(in srgb, var(--el-text-color-primary) 10%, transparent);
+  --chat-border-strong: color-mix(in srgb, var(--el-text-color-primary) 17%, transparent);
+  --chat-inner-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.72);
+  --chat-text: var(--el-text-color-primary);
+  --chat-ink-secondary: color-mix(in srgb, var(--el-text-color-primary) 80%, var(--chat-canvas));
+  --chat-muted: color-mix(in srgb, var(--el-text-color-primary) 54%, var(--chat-canvas));
+
+  /* Single accent (inherits host primary, never violet) */
+  --chat-accent: var(--el-color-primary);
+  --chat-accent-soft: color-mix(in srgb, var(--el-color-primary) 9%, var(--chat-surface));
+  --chat-accent-border: color-mix(in srgb, var(--el-color-primary) 32%, var(--chat-border));
+  --chat-user-bubble: color-mix(in srgb, var(--el-color-primary) 8.5%, var(--chat-surface));
+  --chat-user-bubble-border: color-mix(in srgb, var(--el-color-primary) 20%, var(--chat-border));
+  --chat-focus-ring: color-mix(in srgb, var(--el-color-primary) 18%, transparent);
+  --chat-hero-glow: color-mix(in srgb, var(--el-color-primary) 10%, transparent);
+
+  /* Semantic tones */
+  --chat-danger: var(--el-color-danger);
+  --chat-warning: var(--el-color-warning);
+  --chat-success: var(--el-color-success);
+
+  /* Elevation ladder (3 steps max; cards rest flat, shadows appear on hover or floating chrome) */
+  --chat-shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.045);
+  --chat-shadow-sm: 0 4px 14px rgba(15, 23, 42, 0.065), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --chat-shadow-md: 0 12px 32px rgba(15, 23, 42, 0.095), 0 2px 6px rgba(15, 23, 42, 0.04);
+  --chat-composer-shadow:
+    0 2px 12px rgba(15, 23, 42, 0.055), 0 1px 2px rgba(15, 23, 42, 0.035);
+
+  /* Typography & motion */
+  --chat-mono:
+    ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+  --chat-m-in: 150ms;
+  --chat-m-out: 120ms;
+  --chat-m-press: 90ms;
+  --chat-m-panel: 200ms;
+  --chat-m-enter: 540ms;
+  --chat-duration: var(--chat-m-in);
+  --chat-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --chat-ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
+  --chat-lift: -2px;
+
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+html.dark .agent-chat-theme {
+  --chat-canvas: #0f1012;
+  --chat-rail: #141619;
+  --chat-surface: #1a1c20;
+  --chat-fill: rgba(255, 255, 255, 0.06);
+  --chat-fill-subtle: rgba(255, 255, 255, 0.032);
+  --chat-code-bg: #15171b;
+
+  --chat-border: rgba(255, 255, 255, 0.085);
+  --chat-border-strong: rgba(255, 255, 255, 0.155);
+  --chat-inner-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.055);
+  --chat-text: #f3f4f6;
+  --chat-ink-secondary: rgba(243, 244, 246, 0.84);
+  --chat-muted: rgba(243, 244, 246, 0.58);
+
+  --chat-accent-soft: color-mix(in srgb, var(--el-color-primary) 15%, var(--chat-surface));
+  --chat-accent-border: color-mix(in srgb, var(--el-color-primary) 42%, var(--chat-border));
+  --chat-user-bubble: color-mix(in srgb, var(--el-color-primary) 16%, var(--chat-surface));
+  --chat-user-bubble-border: color-mix(in srgb, var(--el-color-primary) 34%, transparent);
+  --chat-focus-ring: color-mix(in srgb, var(--el-color-primary) 24%, transparent);
+  --chat-hero-glow: color-mix(in srgb, var(--el-color-primary) 14%, transparent);
+
+  --chat-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --chat-shadow-sm: 0 6px 18px rgba(0, 0, 0, 0.34), 0 1px 2px rgba(0, 0, 0, 0.24);
+  --chat-shadow-md: 0 16px 40px rgba(0, 0, 0, 0.48), 0 2px 8px rgba(0, 0, 0, 0.3);
+  --chat-composer-shadow:
+    0 6px 26px rgba(0, 0, 0, 0.42), var(--chat-inner-highlight);
+}
+
+/* Isolate workbench panels from RuoYi global tag rules in src/assets/styles/index.scss */
+.agent-chat-theme aside {
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  line-height: 1.5;
+}
+
+.agent-chat-theme label {
+  font-weight: inherit;
+}
+
+/* Shared dialog surface recipe for append-to-body agent-chat modals */
+.el-dialog.agent-chat-dialog {
+  border: 1px solid var(--chat-border-strong);
+  border-radius: var(--chat-radius-lg);
+  background: var(--chat-surface);
+  box-shadow: var(--chat-shadow-md), var(--chat-inner-highlight);
+  overflow: hidden;
+}
+
+.el-dialog.agent-chat-dialog .el-dialog__header {
+  padding: 18px 22px 14px;
+  margin-right: 0;
+  border-bottom: 1px solid var(--chat-border);
+}
+
+.el-dialog.agent-chat-dialog .el-dialog__title {
+  color: var(--chat-text);
+  font-size: var(--chat-fs-title);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.el-dialog.agent-chat-dialog .el-dialog__headerbtn {
+  top: 14px;
+  right: 14px;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--chat-radius-sm);
+  transition:
+    background-color var(--chat-m-out) var(--chat-ease),
+    color var(--chat-m-out) var(--chat-ease);
+}
+
+.el-dialog.agent-chat-dialog .el-dialog__headerbtn:hover {
+  background: var(--chat-fill);
+}
+
+.el-dialog.agent-chat-dialog .el-dialog__body {
+  padding: 16px 22px;
+  color: var(--chat-text);
+}
+
+.el-dialog.agent-chat-dialog .el-dialog__footer {
+  padding: 12px 22px 18px;
+  border-top: 1px solid var(--chat-border);
+}
+
+.agent-chat-theme ::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.agent-chat-theme ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.agent-chat-theme ::-webkit-scrollbar-thumb {
+  border-radius: var(--chat-radius-pill);
+  background: color-mix(in srgb, var(--chat-muted) 28%, transparent);
+}
+
+.agent-chat-theme ::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--chat-muted) 48%, transparent);
+}
+
+@media (max-width: 1199px) {
+  .agent-chat-theme {
+    --chat-gutter: 22px;
+  }
+}
+
+@media (max-width: 767px) {
+  .agent-chat-theme {
+    --chat-gutter: 14px;
+    --chat-header-height: 52px;
+    --chat-fs-display: 23px;
+    --chat-fs-body: 15px;
+  }
+
+  .el-dialog.agent-chat-dialog {
+    width: calc(100vw - 24px) !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-chat-theme {
+    --chat-m-in: 0ms;
+    --chat-m-out: 0ms;
+    --chat-m-press: 0ms;
+    --chat-m-panel: 0ms;
+    --chat-m-enter: 0ms;
+    --chat-duration: 0ms;
+  }
+}

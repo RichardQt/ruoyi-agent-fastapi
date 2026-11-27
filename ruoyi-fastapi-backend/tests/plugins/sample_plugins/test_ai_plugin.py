@@ -1,13 +1,7 @@
-import json
 from pathlib import Path
 
 import pytest
 
-from plugins.ai.dao.ai_chat_dao import AiChatConfigDao
-from plugins.ai.dao.ai_model_dao import AiModelDao
-from plugins.ai.entity.vo.ai_chat_vo import AiChatConfigModel, AiChatRequestModel
-from plugins.ai.service.ai_chat_service import AiChatService
-from plugins.ai.utils.ai_util import AiUtil
 from plugins.core.discovery.registry import PluginRegistry
 from plugins.core.discovery.scanner import PluginScanner
 from plugins.core.management.entity.vo.schemas import PluginModel
@@ -22,22 +16,17 @@ EXPECTED_AI_PERMISSIONS = {
     'ai:model:edit',
     'ai:model:remove',
     'ai:model:query',
+    'ai:model:test',
     'ai:chat:list',
+    'ai:agent:chat',
+    'ai:agent:sync',
+    'ai:agent:orchestration',
+    'ai:agent:app',
+    'ai:knowledge:list',
+    'ai:knowledge:chat',
+    'ai:knowledge:graph',
 }
-EXPECTED_AI_PYTHON_DEPENDENCIES = [
-    'agno==2.8.6',
-    'anthropic==0.120.2',
-    'cerebras-cloud-sdk==1.91.0',
-    'cohere==7.0.8',
-    'google-genai==2.16.0',
-    'groq==1.6.0',
-    'litellm==1.94.0',
-    'llama-api-client==0.6.0',
-    'mistralai==2.10.1',
-    'ollama==0.6.2',
-    'openai==2.52.0',
-    'portkey-ai==2.3.4',
-]
+EXPECTED_AI_PYTHON_DEPENDENCIES: list[str] = []
 EXPECTED_AI_VUE2_NPM_DEPENDENCIES = [
     '@antv/infographic==0.2.20',
     '@terrastruct/d2==0.1.33',
@@ -57,7 +46,6 @@ EXPECTED_AI_VUE3_NPM_DEPENDENCIES = [
     'stream-diffs==0.0.2',
 ]
 EXPECTED_AI_VUE3_NPM_DEV_DEPENDENCIES = ['vite-plugin-monaco-editor-esm==2.0.3']
-EXPECTED_DEFAULT_NUM_HISTORY_RUNS = 3
 
 
 def test_ai_plugin_template_can_be_discovered() -> None:
@@ -65,17 +53,37 @@ def test_ai_plugin_template_can_be_discovered() -> None:
     plugin = PluginScanner(BACKEND_ROOT / 'plugins').load_manifest(BACKEND_ROOT / 'plugins' / 'ai' / 'plugin.yaml')
 
     assert plugin.manifest.id == 'ai'
+    assert plugin.manifest.version == '0.2.2'
     assert plugin.manifest.backend.module == 'plugins.ai'
     assert plugin.manifest.backend.migrations == [
         'migrations/mysql/001_init.sql',
         'migrations/postgresql/001_init.sql',
+        'migrations/mysql/002_agent_platform.sql',
+        'migrations/postgresql/002_agent_platform.sql',
+        'migrations/mysql/003_knowledge_route_name.sql',
+        'migrations/postgresql/003_knowledge_route_name.sql',
     ]
     assert plugin.manifest.backend.seeds == [
         'seeds/mysql/ai_provider_type.sql',
         'seeds/postgresql/ai_provider_type.sql',
     ]
-    assert plugin.manifest.frontend.menus[0].children[0].component == 'plugin/ai/model/index'
-    assert plugin.manifest.frontend.menus[0].children[1].component == 'plugin/ai/chat/index'
+
+    menus = plugin.manifest.frontend.menus
+    assert [menu.name for menu in menus] == ['AI 管理', '知识库', '智能体']
+    assert [child.component for child in menus[0].children] == ['plugin/ai/model/index']
+    assert [child.component for child in menus[1].children] == [
+        'plugin/ai/knowledge/index',
+        'plugin/ai/knowledge-chat/index',
+        'plugin/ai/knowledge-graph/index',
+    ]
+    assert [child.component for child in menus[2].children] == [
+        'plugin/ai/orchestration/index',
+        'plugin/ai/apps/index',
+        'plugin/ai/agent-chat/index',
+    ]
+    assert menus[1].children[0].route_name == 'KnowledgeBase'
+    assert menus[2].children[2].route_name == 'AgentChat'
+
     assert set(plugin.manifest.permission_codes) == EXPECTED_AI_PERMISSIONS
     assert plugin.manifest.permission_name_map['ai:model:add'] == '新增模型'
     assert plugin.manifest.dependencies.python == EXPECTED_AI_PYTHON_DEPENDENCIES
@@ -110,8 +118,8 @@ def test_ai_plugin_runtime_paths_exist(frontend_framework: str) -> None:
             PluginModel(
                 pluginId='ai',
                 pluginName='AI 管理',
-                version='0.1.0',
-                installedVersion='0.1.0',
+                version='0.2.2',
+                installedVersion='0.2.2',
                 enabled='0',
                 status='installed',
             )
@@ -126,6 +134,7 @@ def test_ai_plugin_runtime_paths_exist(frontend_framework: str) -> None:
     suffix = '.jsx' if frontend_framework == 'react' else '.vue'
     assert (frontend_root / 'plugins' / 'ai' / 'views' / 'model' / f'index{suffix}').is_file()
     assert (frontend_root / 'plugins' / 'ai' / 'views' / 'chat' / f'index{suffix}').is_file()
+    assert (frontend_root / 'plugins' / 'ai' / 'views' / 'agent-chat' / f'index{suffix}').is_file()
     assert not (frontend_root / 'src' / 'api' / 'ai').exists()
     assert not (frontend_root / 'src' / 'views' / 'ai').exists()
 
@@ -141,129 +150,15 @@ def test_ai_plugin_structure_check_passes(frontend_framework: str) -> None:
     assert result.failed_items == []
 
 
-@pytest.mark.asyncio
-async def test_ai_chat_config_detail_returns_vo_when_config_missing(monkeypatch: pytest.MonkeyPatch) -> None:
-    """校验 AI 对话配置不存在时服务返回 VO 默认模型，而不是 DO 对象。"""
+def test_ai_plugin_agno_chat_is_archived() -> None:
+    """校验 Agno 旧对话已归档且不再参与插件路由扫描。"""
+    plugin_root = BACKEND_ROOT / 'plugins' / 'ai'
 
-    async def fake_get_chat_config_detail_by_user_id(*_args: object, **_kwargs: object) -> None:
-        """返回测试用 AI 聊天配置。"""
-
-    monkeypatch.setattr(
-        AiChatConfigDao,
-        'get_chat_config_detail_by_user_id',
-        fake_get_chat_config_detail_by_user_id,
-    )
-
-    result = await AiChatService.ai_chat_config_detail_services(query_db=object(), user_id=1)
-
-    assert isinstance(result, AiChatConfigModel)
-    assert result.num_history_runs == EXPECTED_DEFAULT_NUM_HISTORY_RUNS
-
-
-@pytest.mark.asyncio
-@pytest.mark.usefixtures('ai_catalog')
-async def test_ai_chat_services_rejects_missing_model(monkeypatch: pytest.MonkeyPatch) -> None:
-    """校验 AI 对话在模型不存在时返回带消息标识的错误事件。"""
-
-    async def fake_get_ai_model_detail_by_id(*_args: object, **_kwargs: object) -> None:
-        """返回测试用 AI 模型配置。"""
-
-    monkeypatch.setattr(AiModelDao, 'get_ai_model_detail_by_id', fake_get_ai_model_detail_by_id)
-
-    stream = AiChatService.chat_services(
-        query_db=object(),
-        chat_req=AiChatRequestModel(modelId=404, message='hi'),
-        user_id=1,
-    )
-
-    assert [json.loads(event) async for event in stream] == [
-        {
-            'error': '模型不存在',
-            'type': 'error',
-            'msgKey': 'ai.model.notFound',
-            'msgParams': {},
-            'msgDomain': 'plugin.ai',
-        }
-    ]
-
-
-@pytest.mark.asyncio
-@pytest.mark.usefixtures('ai_catalog')
-async def test_ai_chat_services_rejects_disabled_model(monkeypatch: pytest.MonkeyPatch) -> None:
-    """校验 AI 对话不能使用已停用模型。"""
-
-    async def fake_get_ai_model_detail_by_id(*_args: object, **_kwargs: object) -> dict[str, object]:
-        """返回测试用 AI 模型配置。"""
-        return {
-            'model_id': 1,
-            'model_code': 'gpt-4o-mini',
-            'model_name': 'GPT',
-            'provider': 'OpenAI',
-            'api_key': 'encrypted',
-            'status': '1',
-            'support_reasoning': 'N',
-            'support_images': 'N',
-        }
-
-    monkeypatch.setattr(AiModelDao, 'get_ai_model_detail_by_id', fake_get_ai_model_detail_by_id)
-
-    stream = AiChatService.chat_services(
-        query_db=object(),
-        chat_req=AiChatRequestModel(modelId=1, message='hi'),
-        user_id=1,
-    )
-
-    assert [json.loads(event) async for event in stream] == [
-        {
-            'error': '模型已停用',
-            'type': 'error',
-            'msgKey': 'ai.model.disabled',
-            'msgParams': {},
-            'msgDomain': 'plugin.ai',
-        }
-    ]
-
-
-def test_ai_model_factory_rejects_unknown_provider(monkeypatch: pytest.MonkeyPatch) -> None:
-    """校验未知 AI provider 不会静默回退到 OpenAI。"""
-
-    class FakeModel:
-        """
-        测试用模型类。
-        """
-
-        def __init__(self, **kwargs: object) -> None:
-            """初始化测试用 AI 模型提供者。"""
-            self.kwargs = kwargs
-
-    def fake_resolve_provider_class(cls: type[AiUtil], provider: str) -> type[FakeModel] | None:
-        """返回测试用 AI 模型提供者类。"""
-        return FakeModel if provider == 'OpenAI' else None
-
-    monkeypatch.setattr(AiUtil, '_resolve_provider_class', classmethod(fake_resolve_provider_class))
-
-    with pytest.raises(ValueError, match='未知AI模型提供商'):
-        AiUtil.get_model_from_factory(
-            provider='UnknownAI',
-            model_code='demo',
-            model_name='Demo',
-            api_key='secret',
-        )
-
-
-def test_ai_model_factory_validates_base_url_boundary() -> None:
-    """校验 AI 模型工厂限制基础 URL 的信任边界。"""
-    assert AiUtil._validate_base_url('https://api.example.com/v1') == 'https://api.example.com/v1'
-
-    blocked_urls = (
-        'http://127.0.0.1:8000',
-        'http://10.0.0.1',
-        'http://localhost:8000',
-        'ftp://api.example.com',
-    )
-    for base_url in blocked_urls:
-        with pytest.raises(ValueError):
-            AiUtil._validate_base_url(base_url)
+    assert not (plugin_root / 'controller' / 'ai_chat_controller.py').exists()
+    assert not (plugin_root / 'service' / 'ai_chat_service.py').exists()
+    assert (plugin_root / 'legacy' / 'agno' / 'controller' / 'ai_chat_controller.py').is_file()
+    assert (plugin_root / 'legacy' / 'agno' / 'service' / 'ai_chat_service.py').is_file()
+    assert 'agno' not in (plugin_root / 'plugin.yaml').read_text(encoding='utf-8').lower()
 
 
 def test_ai_plugin_sql_assets_own_ai_schema_and_seed_data() -> None:
@@ -271,6 +166,16 @@ def test_ai_plugin_sql_assets_own_ai_schema_and_seed_data() -> None:
     plugin_root = BACKEND_ROOT / 'plugins' / 'ai'
     mysql_migration = (plugin_root / 'migrations' / 'mysql' / '001_init.sql').read_text(encoding='utf-8')
     postgres_migration = (plugin_root / 'migrations' / 'postgresql' / '001_init.sql').read_text(encoding='utf-8')
+    mysql_agent_migration = (plugin_root / 'migrations' / 'mysql' / '002_agent_platform.sql').read_text(encoding='utf-8')
+    postgres_agent_migration = (plugin_root / 'migrations' / 'postgresql' / '002_agent_platform.sql').read_text(
+        encoding='utf-8'
+    )
+    mysql_route_migration = (plugin_root / 'migrations' / 'mysql' / '003_knowledge_route_name.sql').read_text(
+        encoding='utf-8'
+    )
+    postgres_route_migration = (plugin_root / 'migrations' / 'postgresql' / '003_knowledge_route_name.sql').read_text(
+        encoding='utf-8'
+    )
     mysql_seed = (plugin_root / 'seeds' / 'mysql' / 'ai_provider_type.sql').read_text(encoding='utf-8')
     postgres_seed = (plugin_root / 'seeds' / 'postgresql' / 'ai_provider_type.sql').read_text(encoding='utf-8')
 
@@ -279,6 +184,18 @@ def test_ai_plugin_sql_assets_own_ai_schema_and_seed_data() -> None:
         assert '-- AI对话配置表' in sql_content
         assert 'create table ai_models' in sql_content
         assert 'create table ai_chat_config' in sql_content
+    for sql_content in (mysql_agent_migration, postgres_agent_migration):
+        assert 'create table if not exists ai_agent_model_binding' in sql_content
+        assert 'create table if not exists ai_agent_profile' in sql_content
+        assert 'drop table' not in sql_content
+    assert 'unique key uk_ai_agent_model_model' in mysql_agent_migration
+    assert 'unique key uk_ai_agent_profile_user_key' in mysql_agent_migration
+    assert 'create unique index if not exists uk_ai_agent_model_model' in postgres_agent_migration
+    assert 'create unique index if not exists uk_ai_agent_profile_user_key' in postgres_agent_migration
+    for sql_content in (mysql_route_migration, postgres_route_migration):
+        assert "set route_name = 'KnowledgeBase'" in sql_content
+        assert "component = 'plugin/ai/knowledge/index'" in sql_content
+        assert 'delete from' not in sql_content.lower()
     for sql_content in (mysql_seed, postgres_seed):
         assert '-- 初始化-字典类型表数据' in sql_content
         assert '-- 初始化-字典数据表数据' in sql_content

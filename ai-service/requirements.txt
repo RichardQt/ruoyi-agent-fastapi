@@ -1,0 +1,7 @@
+-e ../agentscope[storage-sql,vdb-qdrant,models]
+fastapi==0.143.3
+uvicorn
+apscheduler==3.11.3
+pydantic-settings
+aiosqlite
+asyncmy

@@ -1,140 +1,197 @@
-# AI 管理后端插件
+# AI 管理插件（AgentScope 运行时）
 
-AI 管理插件提供模型配置、供应商字典、会话对话和流式输出能力。插件保留原有接口前缀和权限标识，安装后会在系统菜单中生成「AI 管理」目录，以及「模型管理」「AI 对话」两个页面。各前端框架共用此后端插件及同一份 `plugin.yaml`，页面目录约定为 `ruoyi-fastapi-frontend/<framework>/web/plugins/ai`；当前提供 Vue2、Vue3 和 React 页面，分别位于对应框架的 web/plugins/ai 目录。
+AI 管理插件负责模型配置与智能体对话的 BFF 层。浏览器只访问 RuoYi 后端，后端通过 `plugins/ai` 调用本机 AgentScope 侧车（`ai-service/`），不把 AgentScope 安装进后端虚拟环境。
 
-## 功能
+```text
+Vue3 plugins/ai/views/agent-chat
+        │  JWT + fetch SSE
+        ▼
+RuoYi BFF  plugins/ai  :9099
+        │  X-User-ID + X-Internal-Token
+        ▼
+AgentScope sidecar  ai-service  :9100
+        ├─ AsyncSQLAlchemyStorage → MySQL ruoyi_agentscope
+        ├─ Qdrant / 本地工作区
+        └─ sessions / events / credentials / HITL
+```
 
-- 模型管理：维护模型编码、供应商、API Key、Base URL、温度、Token 限制、推理能力、图片能力和启停状态。
-- AI 对话：基于已启用模型发起对话，支持历史会话、系统提示词、温度配置、深度思考开关、图片输入和 SSE 流式返回。
-- 字典数据：安装时写入 `ai_provider_type` 字典，用于模型供应商下拉选择。
-- 多数据库脚本：内置 MySQL 和 PostgreSQL 的建表脚本与字典种子脚本。
-- 依赖声明：Python 与前端 npm 依赖统一声明在 `plugin.yaml`，由插件依赖检查与安装流程处理。
+## 菜单与页面
+
+| 菜单 | 组件 | 说明 |
+|---|---|---|
+| AI 管理 / 模型管理 | `plugin/ai/model/index` | 维护模型与 API Key，作为模型唯一真源 |
+| 知识库 / 知识库管理 | `plugin/ai/knowledge/index` | 占位，Phase 2 |
+| 知识库 / 知识库对话 | `plugin/ai/knowledge-chat/index` | 占位，Phase 2 |
+| 知识库 / 知识图谱 | `plugin/ai/knowledge-graph/index` | 占位，Phase 4 |
+| 智能体 / 智能体编排 | `plugin/ai/orchestration/index` | 占位，Phase 3 |
+| 智能体 / 智能体应用 | `plugin/ai/apps/index` | 占位，Phase 3 |
+| 智能体 / 智能体对话 | `plugin/ai/agent-chat/index` | AgentScope 对话工作台 |
+
+Vue3 前端实现位于 `ruoyi-fastapi-frontend/vue3/web/plugins/ai`：
+
+```text
+plugins/ai/
+  api/
+    model.js
+    agent.js
+  composables/agent/
+    useAgentChat.js
+    useAgentStream.js
+    useChatScroll.js
+  utils/agent/
+    sseParser.js
+    chatEventReducer.js
+    historyMapper.js
+    format.js
+  views/agent-chat/
+    index.vue
+    theme.css
+    components/*.vue
+```
+
+Vue2/React 目前保留占位页面；智能体对话的完整交互在 Vue3 实现。
 
 ## 接口与权限
 
-后端接口：
+| 方法 | 路径 | 说明 | 权限 |
+|---|---|---|---|
+| GET | `/ai/agent/health` | 侧车健康检查 | `ai:agent:chat` |
+| GET | `/ai/agent/list` | 当前用户智能体（按需供应） | `ai:agent:chat` |
+| GET | `/ai/agent/model/list` | 可见模型与同步状态 | `ai:agent:chat` |
+| POST | `/ai/agent/session` | 创建会话 | `ai:agent:chat` |
+| GET | `/ai/agent/session/list` | 会话列表 | `ai:agent:chat` |
+| GET | `/ai/agent/session/{id}/messages` | 历史消息与 SSE 游标 | `ai:agent:chat` |
+| GET | `/ai/agent/session/{id}/stream` | SSE 事件代理 | `ai:agent:chat` |
+| POST | `/ai/agent/chat` | 发送消息（入队） | `ai:agent:chat` |
+| POST | `/ai/agent/chat/confirm` | HITL 工具确认 | `ai:agent:chat` |
+| POST | `/ai/agent/session/{id}/interrupt` | 停止回复 | `ai:agent:chat` |
+| PATCH/DELETE | `/ai/agent/session/{id}` | 重命名/删除 | `ai:agent:chat` |
+| POST | `/ai/agent/model/sync` | 全量/指定模型同步 | `ai:agent:sync` |
+| GET | `/ai/agent/model/sync/status` | 同步状态 | `ai:agent:sync` |
 
-- `/ai/model`
-- `/ai/chat`
+模型管理沿用 `/ai/model` 与 `ai:model:*` 权限。
 
-权限标识：
+## 模型同步
 
-- `ai:model:list`：模型列表
-- `ai:model:add`：新增模型
-- `ai:model:edit`：修改模型
-- `ai:model:remove`：删除模型
-- `ai:model:query`：查询模型
-- `ai:chat:list`：AI 对话
+`ai_models` 是模型配置的唯一真源，`ai_agent_model_binding` 记录每个模型对应的 AgentScope 凭证。
+
+- 首次创建会话或调用 `/ai/agent/model/sync` 时，BFF 解密 API Key、构建凭证并写入侧车；相同配置通过 HMAC 哈希跳过。
+- 映射覆盖 OpenAI / OpenAIResponses、Anthropic、DashScope、DeepSeek、Google、Ollama、xAI、Moonshot、MiniMax、Volcengine、TypeSafe，以及有 Base URL 的 OpenAI 兼容供应商。
+- embedding / rerank / tts / asr 模型不参与对话；Cohere、Meta 等未支持供应商会返回可读错误并记录同步状态。
+- 删除模型后执行一次同步会清理不再存在的凭证。
+- 模型校验失败不回滚模型本身；前端在回复详情中展示同步失败原因并提供同步入口。
+
+## 配置
+
+后端读取以下环境变量（不写入仓库）：
+
+```text
+AI_SERVICE_BASE_URL=http://127.0.0.1:9100
+AI_SERVICE_INTERNAL_TOKEN=<与 ai-service 共享的内部令牌>
+AI_SERVICE_PLATFORM_OWNER_ID=ruoyi:platform
+AI_SERVICE_CONNECT_TIMEOUT=5
+AI_SERVICE_REQUEST_TIMEOUT=30
+```
+
+侧车的完整配置位于 `ai-service/.env`（gitignored）。根目录 `start-services.ps1` 会生成 `.run/ai-service.token`，并在启动侧车与后端时注入同一令牌。
+
+## 身份与安全
+
+- 控制面（模型凭证同步）使用 `ruoyi:platform`；用户会话与聊天使用 `ruoyi:u{user_id}`。
+- 浏览器请求的 `Authorization`、`X-User-ID` 不会透传给侧车。
+- 侧车只监听 `127.0.0.1`，除 `/healthz` 外强制 `X-Internal-Token`，拒绝 WebSocket。
+- `PlatformSharedResourcePolicy` 将平台凭证以只读方式共享给用户。
+- `SafeToolMiddleware` 仅允许 Read/Glob/Grep/Task*/get_current_time，拒绝 Bash、PowerShell、Write、Edit 等写操作。
+- 每用户独立 Agent 与 workspace，避免跨用户文件访问。
+- 生产环境如需开放更多工具，应先切换到容器/Sandbox 工作区。
+
+## 会话与 SSE
+
+- 会话、消息、事件由侧车持久化；BFF 通过 `StreamingResponse` 原样转发 SSE，并设置 `Cache-Control: no-transform` 与 `X-Accel-Buffering: no`。
+- 前端使用 `fetch` + `ReadableStream` 解析 SSE，不走 axios，避免响应解密或缓冲。
+- 事件归约支持 `REPLY_START`、思考/文本块、工具调用与结果、`REQUIRE_USER_CONFIRM`、`MODEL_CALL_*`、`REPLY_END` 与 `CUSTOM`。
+- 断线按退避策略重连；事件按 `id` 去重，切换会话或停止时取消上游流。
+- 历史消息通过 `eventCursor` 续订，刷新页面后可恢复进行中的回复。
 
 ## 目录说明
 
 ```text
 plugins/ai/
   plugin.yaml
+  config.py
   controller/
+    ai_model_controller.py
+    ai_agent_controller.py
   service/
+    ai_model_service.py
+    ai_agent_client.py
+    ai_agent_mapping.py
+    ai_agent_sync_service.py
+    ai_agent_service.py
   dao/
+    ai_model_dao.py
+    ai_agent_dao.py
   entity/
-  utils/
+    do/
+    vo/
   migrations/
     mysql/001_init.sql
-    postgresql/001_init.sql
+    mysql/002_agent_platform.sql
+    mysql/003_knowledge_route_name.sql
+    postgresql/...
   seeds/
-    mysql/ai_provider_type.sql
-    postgresql/ai_provider_type.sql
+  legacy/agno/          # 旧 Agno 对话已归档，不参与扫描
   README.md
 ```
 
-- `plugin.yaml`：插件清单，声明菜单、权限、依赖、迁移脚本和种子脚本。
-- `controller/`：FastAPI 控制器，由插件运行时自动扫描注册。
-- `service/`：AI 业务逻辑，包括模型解析、对话流式输出、历史会话和用户配置。
-- `dao/`：数据库访问层。
-- `entity/`：数据库模型与请求响应模型。
-- `utils/`：模型工厂、存储引擎等 AI 辅助能力。
-- `migrations/`：插件安装时执行的表结构脚本。
-- `seeds/`：插件安装时执行的初始化数据脚本。
+## 安装与启动
 
-## 配置来源
-
-AI 插件不声明插件级默认配置。实际对话使用以下业务配置：
-
-- 模型管理：维护供应商、模型编码、API Key、Base URL、温度、Token 限制和模型能力。
-- AI 对话配置：维护用户维度的系统提示词、历史上下文、温度和视觉输入等偏好。
-
-模型凭证按模型单独维护，API Key 会加密存储；不要把模型密钥写入插件清单或环境文件。
-
-## 启用方式
-
-AI 插件作为内置插件随项目提供。默认启用列表由环境变量 `APP_DEFAULT_ENABLED_PLUGINS` 控制，标准环境文件中已包含 `ai`。
-
-常用命令：
-
-```bash
-ruoyi plugin check ai --env=dev
-ruoyi plugin install ai --env=dev --yes
-ruoyi plugin enable ai --env=dev --yes
-ruoyi plugin disable ai --env=dev --yes
+```powershell
+# 1. 侧车环境（首次）
+ai-service\scripts\setup.ps1
+# 2. 检查并安装插件
+cd ruoyi-fastapi-backend
+.venv\Scripts\ruoyi.exe plugin check ai --env=dev
+.venv\Scripts\ruoyi.exe plugin install ai --env=dev --yes
+.venv\Scripts\ruoyi.exe plugin enable ai --env=dev --yes
+# 3. 启动前端、后端与侧车
+cd ..
+powershell -File .\start-services.ps1
 ```
 
-首次在新环境启动或安装前，请先执行插件检查，确认 Python 依赖、前端依赖、菜单冲突、数据库脚本和目录结构都满足要求。
+已有安装升级插件时使用 `plugin upgrade ai --env=dev --yes`。首次安装前需准备独立 MySQL 库 `ruoyi_agentscope`，见 `ai-service/sql/create_database.sql`。
 
-## 依赖说明
+## 数据库迁移
 
-后端主要依赖由 `plugin.yaml` 声明，包括：
+- `001_init.sql`：`ai_models`、`ai_chat_config` 与供应商字典。
+- `002_agent_platform.sql`：`ai_agent_model_binding`、`ai_agent_profile`。
+- `003_knowledge_route_name.sql`：修复知识库目录与首页子菜单的路由名冲突。
 
-- `agno`
-- `openai`
-- `anthropic`
-- `cohere`
-- `google-genai`
-- `groq`
-- `litellm`
-- `mistralai`
-- `ollama`
-- 以及其他供应商 SDK
+迁移在插件生命周期内执行，支持 MySQL 与 PostgreSQL。旧 Agno 聊天表保留不迁移。
 
-应用启动时只做默认启用插件的依赖门禁，不会自动安装或提示安装依赖。缺失依赖时，应在启动前显式执行 `ruoyi plugin install-deps ai --env=dev`；生产环境应在发布阶段提前准备依赖。
+## 测试
 
-前端依赖按宿主框架完整声明，当前 AI 插件提供以下分类：
+```powershell
+# 后端插件与实体测试
+cd ruoyi-fastapi-backend
+.venv\Scripts\python.exe -m pytest tests/plugins/sample_plugins/test_ai_plugin.py tests/test_entity_time_columns.py -q
 
-- `dependencies.frontend.vue2.npm`：Vue2 所需的全部运行依赖，包括 `markstream-vue2` 以及 Markdown、代码高亮、图表等依赖。
-- `dependencies.frontend.vue3.npm`：Vue3 所需的全部运行依赖，包括 `markstream-vue`、`stream-diffs` 以及 Markdown、代码高亮、图表等依赖。
-- `dependencies.frontend.vue3.npmDev`：Vue3 构建使用的 `vite-plugin-monaco-editor-esm`。
-- dependencies.frontend.react.npm：React AI 页面需要的 @ant-design/x、markstream-react、stream-diffs、KaTeX 和 Mermaid，与 React 宿主 package.json 保持一致；npmDev 为空。
+# 侧车安全/健康测试
+cd ..\ai-service
+.venv\Scripts\python.exe -m pytest tests -q
 
-多个框架都使用的包也在各自分类中列出，不设公共依赖层。`dependencies.frontend` 接受 `react` 等安全的小写框架标识，但新增分类不会生成对应页面；当前 AI 插件已提供 Vue2、Vue3、React 实现。旧顶层 `dependencies.npm/npmDev` 已移除，清单校验会拒绝；未声明目标框架分类时，该宿主没有 npm 依赖。
+# 前端纯函数测试与构建
+cd ..\ruoyi-fastapi-frontend\vue3\web
+pnpm test:agent
+pnpm build:prod
+```
 
-插件系统解析选定 Web 工程的框架，只检查、安装匹配框架分类中的依赖。默认选择 `vue3/web`；检查或安装 Vue2 依赖时，先在当前终端设置 `RUOYI_PLUGIN_FRONTEND_FRAMEWORK=vue2`（PowerShell：`$env:RUOYI_PLUGIN_FRONTEND_FRAMEWORK = 'vue2'`；Bash：`export RUOYI_PLUGIN_FRONTEND_FRAMEWORK=vue2`），再执行同样的插件命令。未设置该变量时也可使用 `RUOYI_FRONTEND_FRAMEWORK`，或用 `RUOYI_PLUGIN_FRONTEND_ROOT` 指向具体 Web 工程。各框架工程分别安装依赖和构建，后端插件仅需安装、启用一次。完整规则见[插件开发手册](../../docs/plugin_development.md#9-依赖管理)。
+离线联调可使用 `ai-service/tests/fake_openai_server.py`，在模型管理中将 Base URL 指向 `http://127.0.0.1:9101/v1`，模型编码使用 `fake-chat`。
 
-### React 宿主
+## 开发约定
 
-在后端目录使用 PowerShell 选择 React 工程，再运行现有插件命令：
-
-~~~powershell
-$env:RUOYI_PLUGIN_FRONTEND_FRAMEWORK = 'react'
-ruoyi plugin check ai --env=dev
-ruoyi plugin install-deps ai --env=dev
-~~~
-
-后端启动进程也需使用同一环境变量，插件详情、启动依赖门禁和依赖安装才会选择 React 分类。已安装并启用的 AI 后端无需重复安装；新环境仍按上面的安装/启用流程处理。React 前端在 ruoyi-fastapi-frontend/react/web 内执行 pnpm install --frozen-lockfile 和 pnpm build。
-
-菜单组件值保持 plugin/ai/model/index、plugin/ai/chat/index，后端结构检查根据宿主框架验证 React 的 .jsx 页面或 Vue 的 .vue 页面。依赖检查、安装计划和锁文件只使用所选框架的分类，React 不会安装 markstream-vue 或 Vue 专属构建插件。
-
-正文和思考过程继续通过 /ai/chat/send 返回逐行 JSON（响应媒体类型沿用 text/event-stream），事件包括 meta/session_id、run_info/run_id、content、reasoning、metrics 和 error。会话与配置接口使用 camelCase；Markdown/代码/公式原文交由前端渲染，markstream-react 不需要 Python 对应包或数据库变更。
-
-## 数据库
-
-安装插件时会执行当前数据库类型对应的脚本：
-
-- MySQL：`migrations/mysql/001_init.sql`、`seeds/mysql/ai_provider_type.sql`
-- PostgreSQL：`migrations/postgresql/001_init.sql`、`seeds/postgresql/ai_provider_type.sql`
-
-脚本按插件生命周期执行，支持重复检查和按数据库类型过滤。
-
-## 开发注意
-
-- 后端模块路径必须保持为 `plugins.ai`，与插件 ID 对齐。
-- 控制器文件放在 `controller/` 下，保持自动扫描可发现。
-- 菜单组件路径需要与前端插件目录保持一致，例如 `plugin/ai/model/index`。
-- 新增权限时，需要同时更新 `plugin.yaml` 的 `permissions` 和相关菜单或按钮权限。
-- 涉及 API Key、Token、凭证的配置应使用敏感配置和加密存储，不要写入日志。
+- 不改 `agentscope/` 第三方克隆；业务装配只放在 `ai-service/src/ai_service`。
+- 不在后端虚拟环境安装 AgentScope；BFF 只使用已有的 `httpx`。
+- 控制器放在 `controller/`，新增权限时同步更新 `plugin.yaml`。
+- 不要把 API Key、内部令牌或数据库口令写入代码、日志或前端。
+- 前端菜单组件路径必须为 `plugin/ai/...`，文件放在 Web 工程的 `plugins/ai/views`。
