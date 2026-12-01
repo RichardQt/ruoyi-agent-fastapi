@@ -1,4 +1,3 @@
-"""Knowledge Base Chat service: multi-KB visibility checks, RAG retrieval, and SSE streaming."""
 import asyncio
 import json
 import time
@@ -30,7 +29,16 @@ MAX_SNIPPET_CHARS = 1800
 
 @dataclass(frozen=True)
 class PreparedKnowledgeChat:
-    """Validated inputs for executing a RAG streaming turn outside the DB transaction."""
+    """
+    已通过校验的知识库对话输入，用于在数据库事务之外执行 RAG 流式输出。
+
+    :ivar user_id: 当前登录用户编号
+    :ivar model: 所选对话模型的配置记录
+    :ivar binding: 模型与凭据的绑定记录
+    :ivar dataset_ids: 已校验权限的知识库标识列表
+    :ivar dataset_info_map: 知识库标识到可见性信息的映射
+    :ivar request: 对话请求参数
+    """
 
     user_id: int
     model: AiModels
@@ -41,6 +49,13 @@ class PreparedKnowledgeChat:
 
 
 def _sse_frame(event: str, payload: dict[str, Any]) -> bytes:
+    """
+    构造一条 SSE 事件帧的字节内容。
+
+    :param event: SSE 事件名称
+    :param payload: 事件携带的 JSON 数据
+    :return: 编码后的 SSE 帧字节
+    """
     data = json.dumps(payload, ensure_ascii=False)
     return f'event: {event}\ndata: {data}\n\n'.encode()
 
@@ -50,7 +65,14 @@ def build_rag_messages(
     citations: list[dict[str, Any]],
     history: list[AiKnowledgeChatHistoryItem] | None = None,
 ) -> list[dict[str, str]]:
-    """Construct system + history + user messages grounded in numbered retrieved citations."""
+    """
+    基于带编号的检索引用构造系统、历史与用户消息列表。
+
+    :param question: 用户提出的问题
+    :param citations: 编号后的检索引用列表
+    :param history: 对话历史消息列表
+    :return: 按角色组织的消息列表
+    """
     if citations:
         snippet_blocks: list[str] = []
         for item in citations:
@@ -97,6 +119,14 @@ def _enrich_citations(
     dataset_info_map: dict[str, dict[str, Any]],
     fallback_dataset_id: str,
 ) -> list[dict[str, Any]]:
+    """
+    对检索分块去重并补充知识库元数据，生成编号引用列表。
+
+    :param raw_chunks: 上游检索返回的原始分块列表
+    :param dataset_info_map: 知识库标识到可见性信息的映射
+    :param fallback_dataset_id: 分块缺少归属时使用的默认知识库标识
+    :return: 编号后的引用列表
+    """
     citations: list[dict[str, Any]] = []
     seen_keys: set[tuple[str, str]] = set()
     for raw in raw_chunks:
@@ -133,7 +163,12 @@ def _enrich_citations(
 
 
 class AiKnowledgeChatService:
-    """Orchestrates multi-KB permission-checked RAG retrieval and LLM SSE streaming."""
+    """
+    编排多知识库权限校验、RAG 检索与模型 SSE 流式输出的对话服务。
+
+    :cvar agent_client: AgentScope 侧车服务的 HTTP 客户端
+    :cvar sync_service: 模型绑定同步服务
+    """
 
     agent_client: AiAgentClient = ai_agent_client
     sync_service = AiAgentSyncService
@@ -144,7 +179,13 @@ class AiKnowledgeChatService:
         db: AsyncSession,
         current_user: CurrentUserModel,
     ) -> dict[str, Any]:
-        """Return visible datasets (role/visibility filtered), enabled chat models, and KB health."""
+        """
+        汇总可见知识库、可用对话模型与知识库服务健康状态。
+
+        :param db: 数据库会话
+        :param current_user: 当前登录用户信息
+        :return: 对话页初始化所需的数据字典
+        """
         chat_models = await AiKnowledgeDao.list_enabled_chat_models(db)
         serialized_models = [
             {
@@ -195,7 +236,15 @@ class AiKnowledgeChatService:
         current_user: CurrentUserModel,
         body: AiKnowledgeChatRequestModel,
     ) -> PreparedKnowledgeChat:
-        """Validate KB visibility permissions and chat model credentials before streaming starts."""
+        """
+        在流式输出开始前校验知识库可见性与对话模型凭据。
+
+        :param db: 数据库会话
+        :param current_user: 当前登录用户信息
+        :param body: 知识库对话请求参数
+        :return: 校验通过后的对话输入
+        :raises HTTPException: 知识库选择无效、模型缺失或不可用时抛出
+        """
         clean_dataset_ids: list[str] = []
         seen_ds: set[str] = set()
         for raw_id in body.dataset_ids:
@@ -206,7 +255,7 @@ class AiKnowledgeChatService:
         if not clean_dataset_ids:
             raise HTTPException(status_code=400, detail='请至少选择一个可访问的知识库')
 
-        # Resolve visible datasets once for fast metadata lookup & visibility verification.
+        # 预先解析可见知识库列表，便于快速查询元数据并校验可见性。
         visible_catalog = await AiKnowledgeService.list_datasets(
             db,
             current_user,
@@ -221,7 +270,7 @@ class AiKnowledgeChatService:
             if ds_id in visible_by_id:
                 dataset_info_map[ds_id] = visible_by_id[ds_id]
             else:
-                # Re-verify explicitly (raises 403 for forbidden private KBs, or loads if beyond page cap).
+                # 不在可见列表时显式复核，私有知识库会抛出 403，超出分页上限时仍可加载。
                 detail = await AiKnowledgeService.get_dataset(db, current_user, ds_id)
                 dataset_info_map[ds_id] = detail
 
@@ -249,6 +298,12 @@ class AiKnowledgeChatService:
         cls,
         prepared: PreparedKnowledgeChat,
     ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], int]:
+        """
+        调用上游检索接口并生成编号引用与文档聚合。
+
+        :param prepared: 已校验的对话输入
+        :return: 引用列表、文档聚合与检索耗时毫秒数
+        """
         req_payload: dict[str, Any] = {
             'question': prepared.request.question,
             'dataset_ids': prepared.dataset_ids,
@@ -295,6 +350,16 @@ class AiKnowledgeChatService:
         retrieval_ms: int,
         citation_count: int,
     ) -> dict[str, Any]:
+        """
+        构造对话结束事件的负载数据。
+
+        :param prepared: 已校验的对话输入
+        :param usage: 模型用量统计
+        :param started: 对话开始的单调时钟时间戳
+        :param retrieval_ms: 检索耗时毫秒数
+        :param citation_count: 引用数量
+        :return: 结束事件的负载字典
+        """
         return {
             'usage': usage,
             'elapsedMs': int((time.perf_counter() - started) * 1000),
@@ -310,6 +375,13 @@ class AiKnowledgeChatService:
         prepared: PreparedKnowledgeChat,
         stream_payload: dict[str, Any],
     ) -> AsyncGenerator[tuple[str, dict[str, Any]], None]:
+        """
+        逐行解析侧车模型服务的 SSE 事件流。
+
+        :param prepared: 已校验的对话输入
+        :param stream_payload: 发送给侧车服务的流式请求负载
+        :yield: 事件名称与事件数据组成的二元组
+        """
         client: httpx.AsyncClient | None = None
         response: httpx.Response | None = None
         try:
@@ -341,7 +413,13 @@ class AiKnowledgeChatService:
 
     @classmethod
     async def stream_chat(cls, prepared: PreparedKnowledgeChat) -> AsyncGenerator[bytes, None]:
-        """Run RAG retrieval, emit citations, then stream grounded model output via SSE."""
+        """
+        执行 RAG 检索、推送引用并以 SSE 流式输出模型生成结果。
+
+        :param prepared: 已校验的对话输入
+        :yield: 编码后的 SSE 帧字节
+        :raises asyncio.CancelledError: 客户端断开导致协程被取消时向上传递
+        """
         started = time.perf_counter()
         yield b': connected\n\n'
         yield _sse_frame('stage', {'stage': 'retrieving', 'datasetCount': len(prepared.dataset_ids)})

@@ -1,5 +1,5 @@
-"""Tests for mapping ai_models rows to AgentScope credentials."""
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
@@ -15,7 +15,13 @@ DASHSCOPE_MAX_TEMPERATURE = 1.99
 SHA256_HEX_LENGTH = 64
 
 
-def _model(**overrides: object) -> SimpleNamespace:
+def _model(**overrides: object) -> Any:
+    """
+    构造默认的模型行对象，可按关键字覆盖字段。
+
+    :param overrides: 覆盖默认字段的关键字参数
+    :return: 模拟模型行的命名空间对象
+    """
     values = {
         'model_id': 1,
         'model_code': 'gpt-test',
@@ -72,7 +78,7 @@ def test_ollama_uses_host_and_accepts_missing_key() -> None:
 
 
 def test_xai_host_strips_scheme() -> None:
-    """xAI 凭证只接受主机名。"""
+    """XAI 凭证只接受主机名。"""
     spec = build_credential_spec(
         _model(provider='xAI', base_url='https://gateway.example.com/v1'),
         'xai-key',
@@ -127,7 +133,7 @@ def test_config_hash_is_stable_and_key_sensitive() -> None:
 
 def test_chat_model_config_uses_binding_identity() -> None:
     """会话 chat_model_config 使用绑定记录中的凭证与模型类。"""
-    binding = SimpleNamespace(
+    binding: Any = SimpleNamespace(
         credential_id='cred-1',
         credential_type='openai_credential',
         model_class='',

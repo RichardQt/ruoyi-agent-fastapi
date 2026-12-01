@@ -1,10 +1,11 @@
-"""Unit tests for Knowledge Base Chat multi-KB visibility, prompt building, and SSE streaming."""
 import json
+from http import HTTPStatus
+from typing import Any
 
 import httpx
 import pytest
 from fastapi import HTTPException
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from config.database import Base
 from module_admin.entity.do.user_do import SysUser
@@ -35,16 +36,32 @@ def _make_user(
     roles: list[str] | None = None,
     perms: list[str] | None = None,
 ) -> CurrentUserModel:
+    """
+    构造测试用的当前用户对象。
+
+    :param user_id: 用户ID
+    :param user_name: 登录名
+    :param nick_name: 昵称
+    :param roles: 角色列表，缺省按超管/普通用户推断
+    :param perms: 权限列表，缺省按超管/普通用户推断
+    :return: 当前用户模型
+    """
     return CurrentUserModel(
-        user=UserInfoModel(userId=user_id, userName=user_name, nickName=nick_name),
+        user=UserInfoModel(user_id=user_id, user_name=user_name, nick_name=nick_name),
         roles=roles or (['admin'] if user_id == 1 else ['common']),
         permissions=perms or (['*:*:*'] if user_id == 1 else ['ai:knowledge:chat']),
     )
 
 
-def _parse_sse_frames(raw_chunks: list[bytes]) -> list[tuple[str, dict]]:
+def _parse_sse_frames(raw_chunks: list[bytes]) -> list[tuple[str, dict[str, Any]]]:
+    """
+    将 SSE 字节流解析为事件名与数据载荷列表。
+
+    :param raw_chunks: SSE 响应的原始字节块
+    :return: (事件名, 数据载荷) 元组列表
+    """
     text = b''.join(raw_chunks).decode('utf-8')
-    events: list[tuple[str, dict]] = []
+    events: list[tuple[str, dict[str, Any]]] = []
     cur_event = ''
     for line in text.splitlines():
         if line.startswith('event:'):
@@ -55,6 +72,7 @@ def _parse_sse_frames(raw_chunks: list[bytes]) -> list[tuple[str, dict]]:
 
 
 def test_build_rag_messages_includes_citations_and_history() -> None:
+    """验证 RAG 提示词包含引用片段与历史消息，空检索时给出无命中提示。"""
     citations = [
         {
             'index': 1,
@@ -81,7 +99,8 @@ def test_build_rag_messages_includes_citations_and_history() -> None:
 
 
 @pytest.mark.asyncio
-async def test_knowledge_chat_permissions_and_streaming(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_knowledge_chat_permissions_and_streaming(monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: PLR0915
+    """端到端验证知识库对话的权限过滤与 SSE 流式输出（含引用与用量事件）。"""
     engine = create_async_engine('sqlite+aiosqlite:///:memory:')
     session_maker = async_sessionmaker(bind=engine, expire_on_commit=False)
 
@@ -121,6 +140,12 @@ async def test_knowledge_chat_permissions_and_streaming(monkeypatch: pytest.Monk
     ]
 
     def kb_handler(request: httpx.Request) -> httpx.Response:
+        """
+        模拟上游知识库服务的各类响应。
+
+        :param request: 收到的 HTTP 请求
+        :return: 按请求路径构造的模拟响应
+        """
         if request.url.path == '/health':
             return httpx.Response(200, json={'status': 'ok', 'service': 'ragflow-kb-platform'})
         if request.url.path == '/api/kb/datasets':
@@ -158,6 +183,12 @@ async def test_knowledge_chat_permissions_and_streaming(monkeypatch: pytest.Monk
         return httpx.Response(404, json={'detail': f'unhandled {request.url.path}'})
 
     def sidecar_handler(request: httpx.Request) -> httpx.Response:
+        """
+        模拟 AgentScope sidecar 的 SSE 流式响应。
+
+        :param request: 收到的 HTTP 请求
+        :return: 按请求路径构造的模拟响应
+        """
         if request.url.path == '/model/stream/' and request.method == 'POST':
             sse_body = (
                 ': connected\n\n'
@@ -187,8 +218,18 @@ async def test_knowledge_chat_permissions_and_streaming(monkeypatch: pytest.Monk
     )
 
     class _FakeSyncService:
+        """替换真实同步服务的桩类，直接返回预制凭证绑定。"""
+
         @staticmethod
-        async def ensure_model_binding(db, model_id: int, *, force: bool = False):
+        async def ensure_model_binding(db: AsyncSession, model_id: int, *, force: bool = False) -> AiAgentModelBinding:
+            """
+            返回预制的凭证绑定而不访问外部服务。
+
+            :param db: 数据库会话（忽略）
+            :param model_id: AI模型ID
+            :param force: 是否强制重同步（忽略）
+            :return: 预制的凭证绑定对象
+            """
             del db, force
             return AiAgentModelBinding(
                 model_id=model_id,
@@ -210,7 +251,7 @@ async def test_knowledge_chat_permissions_and_streaming(monkeypatch: pytest.Monk
         async with engine.begin() as conn:
             await conn.run_sync(
                 Base.metadata.create_all,
-                tables=[SysUser.__table__, AiKnowledgeDatasetMeta.__table__, AiModels.__table__],
+                tables=[SysUser.get_table(), AiKnowledgeDatasetMeta.get_table(), AiModels.get_table()],
             )
 
         async with session_maker() as db:
@@ -247,19 +288,29 @@ async def test_knowledge_chat_permissions_and_streaming(monkeypatch: pytest.Monk
                 db, 'ds-other-priv', owner_user_id=20, owner_user_name='员工B', owner_is_admin='0', visibility='private'
             )
             await AiKnowledgeDao.upsert_meta(
-                db, 'ds-admin-pub', owner_user_id=1, owner_user_name='超级管理员', owner_is_admin='1', visibility='public'
+                db,
+                'ds-admin-pub',
+                owner_user_id=1,
+                owner_user_name='超级管理员',
+                owner_is_admin='1',
+                visibility='public',
             )
             await AiKnowledgeDao.upsert_meta(
-                db, 'ds-admin-priv', owner_user_id=1, owner_user_name='超级管理员', owner_is_admin='1', visibility='private'
+                db,
+                'ds-admin-priv',
+                owner_user_id=1,
+                owner_user_name='超级管理员',
+                owner_is_admin='1',
+                visibility='private',
             )
             await db.commit()
 
-            # 1. Options: employee sees own private + platform public; only chat models (no embedding)
+            # 1. 选项：员工可见本人私有库与平台公开库，模型列表仅含 chat 类型
             opt_emp = await AiKnowledgeChatService.get_chat_options(db, emp_a)
             assert {d['id'] for d in opt_emp['datasets']} == {'ds-emp-priv', 'ds-admin-pub'}
             assert [m['modelId'] for m in opt_emp['models']] == [2]
 
-            # 2. Options: admin sees ALL 4 datasets
+            # 2. 选项：管理员可见全部4个库
             opt_admin = await AiKnowledgeChatService.get_chat_options(db, admin)
             assert {d['id'] for d in opt_admin['datasets']} == {
                 'ds-emp-priv',
@@ -268,18 +319,18 @@ async def test_knowledge_chat_permissions_and_streaming(monkeypatch: pytest.Monk
                 'ds-admin-priv',
             }
 
-            # 3. Employee blocked when selecting other employee's or admin's private KB
+            # 3. 员工选择其他员工或管理员的私有库被拒绝
             with pytest.raises(HTTPException) as err_other_priv:
                 await AiKnowledgeChatService.prepare_chat_stream(
                     db,
                     emp_a,
                     AiKnowledgeChatRequestModel(
                         question='测试',
-                        datasetIds=['ds-emp-priv', 'ds-other-priv'],
-                        modelId=2,
+                        dataset_ids=['ds-emp-priv', 'ds-other-priv'],
+                        model_id=2,
                     ),
                 )
-            assert err_other_priv.value.status_code == 403
+            assert err_other_priv.value.status_code == HTTPStatus.FORBIDDEN
 
             with pytest.raises(HTTPException) as err_admin_priv:
                 await AiKnowledgeChatService.prepare_chat_stream(
@@ -287,33 +338,33 @@ async def test_knowledge_chat_permissions_and_streaming(monkeypatch: pytest.Monk
                     emp_a,
                     AiKnowledgeChatRequestModel(
                         question='测试',
-                        datasetIds=['ds-admin-priv'],
-                        modelId=2,
+                        dataset_ids=['ds-admin-priv'],
+                        model_id=2,
                     ),
                 )
-            assert err_admin_priv.value.status_code == 403
+            assert err_admin_priv.value.status_code == HTTPStatus.FORBIDDEN
 
-            # 4. Rejects embedding model for chat
+            # 4. embedding 模型不能用于对话
             with pytest.raises(HTTPException) as err_emb:
                 await AiKnowledgeChatService.prepare_chat_stream(
                     db,
                     emp_a,
                     AiKnowledgeChatRequestModel(
                         question='测试',
-                        datasetIds=['ds-emp-priv'],
-                        modelId=5,
+                        dataset_ids=['ds-emp-priv'],
+                        model_id=5,
                     ),
                 )
-            assert err_emb.value.status_code == 400
+            assert err_emb.value.status_code == HTTPStatus.BAD_REQUEST
 
-            # 5. Employee multi-selects own private + platform public -> streams citations + answer
+            # 5. 员工同时选择本人私有库与平台公开库，流式返回引用与答案
             prepared_emp = await AiKnowledgeChatService.prepare_chat_stream(
                 db,
                 emp_a,
                 AiKnowledgeChatRequestModel(
                     question='止血粉研发单位？',
-                    datasetIds=['ds-emp-priv', 'ds-admin-pub'],
-                    modelId=2,
+                    dataset_ids=['ds-emp-priv', 'ds-admin-pub'],
+                    model_id=2,
                 ),
             )
             chunks = [chunk async for chunk in AiKnowledgeChatService.stream_chat(prepared_emp)]
@@ -327,16 +378,17 @@ async def test_knowledge_chat_permissions_and_streaming(monkeypatch: pytest.Monk
             answer = ''.join(p['delta'] for name, p in events if name == 'delta')
             assert answer == '研发单位为兰州大学[1]。'
 
-            # 6. Admin can multi-select ALL KBs including employee private + admin private
+            # 6. 管理员可同时选择全部库（含员工私有库与管理员私有库）
+            admin_kb_selection = ['ds-emp-priv', 'ds-other-priv', 'ds-admin-priv', 'ds-admin-pub']
             prepared_admin = await AiKnowledgeChatService.prepare_chat_stream(
                 db,
                 admin,
                 AiKnowledgeChatRequestModel(
                     question='跨库统计',
-                    datasetIds=['ds-emp-priv', 'ds-other-priv', 'ds-admin-priv', 'ds-admin-pub'],
-                    modelId=2,
+                    dataset_ids=admin_kb_selection,
+                    model_id=2,
                 ),
             )
-            assert len(prepared_admin.dataset_ids) == 4
+            assert len(prepared_admin.dataset_ids) == len(admin_kb_selection)
     finally:
         await engine.dispose()

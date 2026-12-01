@@ -1,5 +1,5 @@
-"""HTTP and SSE client for the AgentScope sidecar."""
 from http import HTTPStatus
+from typing import Any
 
 import httpx
 from fastapi import HTTPException
@@ -8,27 +8,54 @@ from plugins.ai.config import AiServiceSettings, ai_service_settings
 
 
 def user_identity(user_id: int | str) -> str:
-    """Encode a RuoYi user id as an AgentScope viewer identity."""
+    """
+    将 RuoYi 用户 ID 编码为 AgentScope 的访问者身份标识。
+
+    :param user_id: RuoYi 用户 ID
+    :return: 编码后的访问者身份标识
+    """
     return f'ruoyi:u{user_id}'
 
 
 def platform_identity(settings: AiServiceSettings | None = None) -> str:
-    """Return the shared control-plane identity used for model sync."""
+    """
+    返回模型同步使用的共享控制面身份标识。
+
+    :param settings: AI 服务配置，为空时使用全局配置
+    :return: 共享控制面身份标识
+    """
     return (settings or ai_service_settings).platform_owner_id
 
 
 class AiAgentClient:
-    """Minimal async client around the AgentScope service."""
+    """
+    AgentScope 独立服务的精简异步客户端，封装 HTTP 与 SSE 调用。
+
+    :ivar settings: AI 服务配置
+    :ivar _transport: 可选的自定义 HTTP 传输层，主要用于测试
+    """
 
     def __init__(
         self,
         settings: AiServiceSettings | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
+        """
+        使用可选的显式配置和传输层初始化客户端。
+
+        :param settings: AI 服务配置，为空时使用全局配置
+        :param transport: 可选的自定义 HTTP 传输层，主要用于测试
+        """
         self.settings = settings or ai_service_settings
         self._transport = transport
 
     def _token(self) -> str:
+        """
+        读取内部令牌，未配置时视为服务不可用。
+
+        :raises HTTPException: 未配置内部令牌时抛出 503 异常
+        :return: 内部令牌明文
+        """
         token = self.settings.internal_token.get_secret_value()
         if not token:
             raise HTTPException(
@@ -37,7 +64,17 @@ class AiAgentClient:
             )
         return token
 
-    def _headers(self, user_id: str, accept: str = 'application/json', *, content_type: str | None = 'application/json') -> dict[str, str]:
+    def _headers(
+        self, user_id: str, accept: str = 'application/json', *, content_type: str | None = 'application/json'
+    ) -> dict[str, str]:
+        """
+        构造调用上游服务所需的请求头。
+
+        :param user_id: 传递给上游的用户标识
+        :param accept: 期望的响应内容类型
+        :param content_type: 请求体内容类型，为 None 时不设置该请求头
+        :return: 完整的请求头字典
+        """
         headers = {
             'X-Internal-Token': self._token(),
             'X-User-ID': user_id,
@@ -48,18 +85,40 @@ class AiAgentClient:
         return headers
 
     def _new_client(self, timeout: httpx.Timeout) -> httpx.AsyncClient:
+        """
+        按给定超时配置创建异步 HTTP 客户端。
+
+        :param timeout: 连接、读写与连接池的超时配置
+        :return: 配置好的异步 HTTP 客户端
+        """
         return httpx.AsyncClient(base_url=self.settings.base_url, timeout=timeout, transport=self._transport)
 
     @staticmethod
-    def _extract_detail(response: httpx.Response) -> str | list | dict | None:
+    def _extract_detail(response: httpx.Response) -> str | list[Any] | dict[str, Any] | None:
+        """
+        从上游错误响应中提取 detail 信息。
+
+        :param response: 上游服务的响应
+        :return: 响应中的 detail 内容，无法解析时返回响应文本或 None
+        """
         try:
             payload = response.json()
-            return payload.get('detail') if isinstance(payload, dict) else payload
+            detail: str | list[Any] | dict[str, Any] | None = (
+                payload.get('detail') if isinstance(payload, dict) else payload
+            )
+            return detail
         except ValueError:
             return response.text or None
 
     @classmethod
     def _upstream_detail(cls, status_code: int, response: httpx.Response) -> str:
+        """
+        按上游状态码生成面向用户的错误说明。
+
+        :param status_code: 上游响应的 HTTP 状态码
+        :param response: 上游服务的响应
+        :return: 面向用户的错误说明文本
+        """
         if status_code == HTTPStatus.UNAUTHORIZED:
             return 'AI 服务鉴权失败，请检查内部令牌配置'
         detail = cls._extract_detail(response)
@@ -84,6 +143,12 @@ class AiAgentClient:
 
     @classmethod
     def _raise_for_upstream(cls, response: httpx.Response) -> None:
+        """
+        将上游错误响应转换为 HTTPException 抛出。
+
+        :param response: 上游服务的错误响应
+        :raises HTTPException: 始终抛出，携带映射后的状态码与错误说明
+        """
         status_code = (
             503
             if response.status_code == HTTPStatus.UNAUTHORIZED
@@ -101,10 +166,20 @@ class AiAgentClient:
         path: str,
         *,
         user_id: str,
-        params: dict | None = None,
-        json: dict | None = None,
-    ) -> dict | list | None:
-        """Call a JSON endpoint on the sidecar."""
+        params: dict[str, Any] | None = None,
+        json: dict[str, Any] | None = None,
+    ) -> dict[str, Any] | list[Any] | None:
+        """
+        调用边车服务的 JSON 接口并返回解析后的响应体。
+
+        :param method: HTTP 请求方法
+        :param path: 接口路径
+        :param user_id: 传递给上游的用户标识
+        :param params: 可选的查询参数
+        :param json: 可选的 JSON 请求体
+        :raises HTTPException: 上游响应错误或网络异常时抛出
+        :return: 解析后的响应体，无内容时返回 None
+        """
         timeout = httpx.Timeout(
             connect=self.settings.connect_timeout,
             read=self.settings.request_timeout,
@@ -125,7 +200,8 @@ class AiAgentClient:
             self._raise_for_upstream(response)
         if not response.content:
             return None
-        return response.json()
+        result: dict[str, Any] | list[Any] | None = response.json()
+        return result
 
     async def request_multipart(
         self,
@@ -133,11 +209,22 @@ class AiAgentClient:
         path: str,
         *,
         user_id: str,
-        params: dict | None = None,
-        data: dict | None = None,
+        params: dict[str, Any] | None = None,
+        data: dict[str, Any] | None = None,
         files: list[tuple[str, tuple[str, bytes, str]]] | None = None,
-    ) -> dict | list | None:
-        """Call a multipart/form-data endpoint on the sidecar."""
+    ) -> dict[str, Any] | list[Any] | None:
+        """
+        调用边车服务的 multipart/form-data 接口并返回解析后的响应体。
+
+        :param method: HTTP 请求方法
+        :param path: 接口路径
+        :param user_id: 传递给上游的用户标识
+        :param params: 可选的查询参数
+        :param data: 可选的表单字段
+        :param files: 可选的上传文件列表
+        :raises HTTPException: 上游响应错误或网络异常时抛出
+        :return: 解析后的响应体，无内容时返回 None
+        """
         timeout = httpx.Timeout(
             connect=self.settings.connect_timeout,
             read=max(self.settings.request_timeout, 60.0),
@@ -165,7 +252,8 @@ class AiAgentClient:
             self._raise_for_upstream(response)
         if not response.content:
             return None
-        return response.json()
+        result: dict[str, Any] | list[Any] | None = response.json()
+        return result
 
     async def open_stream(
         self,
@@ -175,7 +263,16 @@ class AiAgentClient:
         agent_id: str,
         after: str | None = None,
     ) -> tuple[httpx.AsyncClient, httpx.Response]:
-        """Open the sidecar SSE stream and return the owning client/response."""
+        """
+        打开边车服务的会话 SSE 流并返回持有该流的客户端与响应。
+
+        :param user_id: 传递给上游的用户标识
+        :param session_id: 会话 ID
+        :param agent_id: 智能体 ID
+        :param after: 可选的事件续传起点
+        :raises Exception: 建立连接失败时原样抛出，并关闭已创建的客户端
+        :return: 持有流的异步客户端与响应组成的元组
+        """
         timeout = httpx.Timeout(
             connect=self.settings.connect_timeout,
             read=None,
@@ -211,9 +308,16 @@ class AiAgentClient:
         self,
         *,
         user_id: str,
-        payload: dict,
+        payload: dict[str, Any],
     ) -> tuple[httpx.AsyncClient, httpx.Response]:
-        """Open a streaming chat-model completion SSE stream on the sidecar."""
+        """
+        在边车服务上打开流式对话模型补全的 SSE 流。
+
+        :param user_id: 传递给上游的用户标识
+        :param payload: 模型调用的请求负载
+        :raises Exception: 建立连接失败时原样抛出，并关闭已创建的客户端
+        :return: 持有流的异步客户端与响应组成的元组
+        """
         timeout = httpx.Timeout(
             connect=self.settings.connect_timeout,
             read=None,

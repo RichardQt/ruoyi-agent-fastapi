@@ -1,4 +1,3 @@
-"""Knowledge Base BFF service with creator & visibility permission enforcement."""
 from dataclasses import dataclass
 from typing import Any
 
@@ -15,7 +14,7 @@ from plugins.ai.entity.vo.ai_knowledge_vo import (
 )
 from plugins.ai.service.ai_knowledge_client import AiKnowledgeClient, ai_knowledge_client
 
-MAX_UPLOAD_BYTES = 100 * 1024 * 1024  # 100 MB
+MAX_UPLOAD_BYTES = 100 * 1024 * 1024  # 单个文档最大 100 MB
 DEFAULT_LEGACY_OWNER_ID = 1
 DEFAULT_LEGACY_OWNER_NAME = 'admin'
 
@@ -39,7 +38,13 @@ _RAGFLOW_PROVIDER_MAP: dict[str, str] = {
 
 
 def format_ragflow_embedding_model(model_code: str, provider: str | None) -> str:
-    """Format a RuoYi Model Management row into RAGFlow's ``{model}@{FACTORY}`` identifier."""
+    """
+    将模型管理中维护的模型编码转换为 RAGFlow 的 ``{模型}@{厂商}`` 标识。
+
+    :param model_code: 模型管理中配置的模型编码
+    :param provider: 模型管理中配置的供应商标识
+    :return: RAGFlow 格式的嵌入模型标识，无法转换时返回原编码
+    """
     code = (model_code or '').strip()
     if not code or '@' in code:
         return code
@@ -52,17 +57,30 @@ def format_ragflow_embedding_model(model_code: str, provider: str | None) -> str
 
 @dataclass(frozen=True)
 class DatasetAccessMeta:
-    """Resolved ownership and visibility metadata for a knowledge base."""
+    """
+    知识库归属与可见性的解析结果。
+
+    :ivar dataset_id: 知识库标识
+    :ivar owner_user_id: 归属用户的用户编号
+    :ivar owner_user_name: 归属用户的显示名称
+    :ivar owner_is_admin: 归属用户是否为管理员
+    :ivar visibility: 可见性标识
+    """
 
     dataset_id: str
     owner_user_id: int
     owner_user_name: str
     owner_is_admin: bool
-    visibility: str  # 'private' | 'public'
+    visibility: str  # 取值 private 或 public
 
 
 def is_admin_user(current_user: CurrentUserModel) -> bool:
-    """Return True if the authenticated RuoYi user is an administrator."""
+    """
+    判断当前登录用户是否为 RuoYi 管理员。
+
+    :param current_user: 当前登录用户信息
+    :return: 具备管理员身份时返回 True
+    """
     if current_user.user and current_user.user.admin:
         return True
     roles = set(current_user.roles or [])
@@ -71,16 +89,48 @@ def is_admin_user(current_user: CurrentUserModel) -> bool:
 
 
 def _current_user_display_name(current_user: CurrentUserModel) -> str:
+    """
+    取当前登录用户的显示名称，优先使用昵称。
+
+    :param current_user: 当前登录用户信息
+    :return: 用户显示名称，未登录时为空字符串
+    """
     if not current_user.user:
         return ''
     return (current_user.user.nick_name or current_user.user.user_name or f'用户#{current_user.user.user_id}').strip()
 
 
 def normalize_visibility(value: str | None) -> str:
+    """
+    将可见性输入归一化为 private 或 public。
+
+    :param value: 待归一化的可见性字符串
+    :return: 归一化后的可见性标识，非法值视为 private
+    """
     return 'public' if str(value or '').strip().lower() == 'public' else 'private'
 
 
+def _meta_owner_user_id(meta: AiKnowledgeDatasetMeta) -> int:
+    """
+    读取归属元数据记录的归属用户编号。
+
+    断言仅用于收窄旧式 Column 声明的静态类型，不改变运行时行为。
+
+    :param meta: 知识库归属元数据记录
+    :return: 归属用户的用户编号
+    """
+    value = meta.owner_user_id
+    assert isinstance(value, int)
+    return value
+
+
 def visibility_to_ragflow_permission(visibility: str) -> str:
+    """
+    将本地可见性映射为 RAGFlow 知识库权限标识。
+
+    :param visibility: 本地可见性标识
+    :return: RAGFlow 权限标识，公开为 team，私有为 me
+    """
     return 'team' if normalize_visibility(visibility) == 'public' else 'me'
 
 
@@ -90,23 +140,34 @@ def resolve_dataset_meta(
     upstream_item: dict[str, Any] | None = None,
     user_display_map: dict[int, str] | None = None,
 ) -> DatasetAccessMeta:
-    """Resolve authoritative ownership & visibility metadata for a dataset."""
+    """
+    解析知识库的权威归属与可见性元数据。
+
+    :param dataset_id: 知识库标识
+    :param db_meta: 本地数据库中的元数据记录
+    :param upstream_item: 上游 RAGFlow 返回的知识库数据
+    :param user_display_map: 用户编号到显示名称的映射
+    :return: 解析后的归属与可见性元数据
+    """
     if db_meta is not None:
-        display_name = (
-            (user_display_map or {}).get(db_meta.owner_user_id)
-            or db_meta.owner_user_name
-            or f'用户#{db_meta.owner_user_id}'
-        )
+        owner_id = _meta_owner_user_id(db_meta)
+        owner_name = db_meta.owner_user_name
+        assert isinstance(owner_name, str)
+        owner_admin = db_meta.owner_is_admin
+        assert isinstance(owner_admin, str)
+        owner_visibility = db_meta.visibility
+        assert isinstance(owner_visibility, str)
+        display_name = (user_display_map or {}).get(owner_id) or owner_name or f'用户#{owner_id}'
         return DatasetAccessMeta(
             dataset_id=dataset_id,
-            owner_user_id=int(db_meta.owner_user_id),
+            owner_user_id=owner_id,
             owner_user_name=display_name,
-            owner_is_admin=db_meta.owner_is_admin == '1' or int(db_meta.owner_user_id) == DEFAULT_LEGACY_OWNER_ID,
-            visibility=normalize_visibility(db_meta.visibility),
+            owner_is_admin=owner_admin == '1' or owner_id == DEFAULT_LEGACY_OWNER_ID,
+            visibility=normalize_visibility(owner_visibility),
         )
 
-    # Pre-existing upstream dataset not yet recorded locally:
-    # default to platform admin owner; public only if upstream permission is 'team', otherwise private.
+    # 上游已存在但本地尚未记录的知识库：归属默认按平台管理员处理，
+    # 仅当上游权限为 team 时视为公开，否则视为私有。
     upstream_perm = str((upstream_item or {}).get('permission') or '').strip().lower()
     inferred_visibility = 'public' if upstream_perm == 'team' else 'private'
     display_name = (user_display_map or {}).get(DEFAULT_LEGACY_OWNER_ID) or DEFAULT_LEGACY_OWNER_NAME
@@ -120,11 +181,18 @@ def resolve_dataset_meta(
 
 
 def can_view_dataset(meta: DatasetAccessMeta, current_user_id: int, is_admin: bool) -> bool:
-    """Check whether the user can view a knowledge base.
+    """
+    判断用户是否可以查看知识库。
 
-    Visibility matrix:
-    - Admin: always visible (own/other, private/public).
-    - Ordinary user: own (private + public) + all public (other users' public + admin's public).
+    可见性规则：
+
+    - 管理员可见全部知识库（无论归属与可见性）。
+    - 普通用户可见本人创建的知识库以及所有公开知识库。
+
+    :param meta: 知识库归属与可见性元数据
+    :param current_user_id: 当前登录用户编号
+    :param is_admin: 当前用户是否为管理员
+    :return: 允许查看时返回 True
     """
     if is_admin:
         return True
@@ -134,19 +202,39 @@ def can_view_dataset(meta: DatasetAccessMeta, current_user_id: int, is_admin: bo
 
 
 def can_manage_dataset(meta: DatasetAccessMeta, current_user_id: int, is_admin: bool) -> bool:
-    """Check whether the user can mutate a knowledge base (edit/delete/upload/parse)."""
+    """
+    判断用户是否可以管理知识库（编辑、删除、上传、解析）。
+
+    :param meta: 知识库归属与可见性元数据
+    :param current_user_id: 当前登录用户编号
+    :param is_admin: 当前用户是否为管理员
+    :return: 允许管理时返回 True
+    """
     if is_admin:
         return True
     return meta.owner_user_id == current_user_id
 
 
 class AiKnowledgeService:
-    """Business logic and permission enforcement for Knowledge Base Management."""
+    """
+    知识库管理的业务逻辑与权限校验服务。
+
+    :cvar client: RAGFlow 知识库服务的 HTTP 客户端
+    """
 
     client: AiKnowledgeClient = ai_knowledge_client
 
     @staticmethod
-    def _extract_list(payload: Any, nested_keys: tuple[str, ...] = ('datasets', 'docs', 'items', 'chunks')) -> list[dict[str, Any]]:
+    def _extract_list(
+        payload: Any, nested_keys: tuple[str, ...] = ('datasets', 'docs', 'items', 'chunks')
+    ) -> list[dict[str, Any]]:
+        """
+        从上游响应中提取字典元素列表。
+
+        :param payload: 上游服务返回的响应数据
+        :param nested_keys: 响应中可能承载列表的嵌套键名
+        :return: 提取出的字典元素列表
+        """
         if isinstance(payload, list):
             return [item for item in payload if isinstance(item, dict)]
         if isinstance(payload, dict):
@@ -164,6 +252,15 @@ class AiKnowledgeService:
         current_user_id: int,
         is_admin: bool,
     ) -> dict[str, Any]:
+        """
+        将上游知识库数据序列化为前端所需的结构。
+
+        :param raw: 上游返回的知识库原始数据
+        :param meta: 知识库归属与可见性元数据
+        :param current_user_id: 当前登录用户编号
+        :param is_admin: 当前用户是否为管理员
+        :return: 序列化后的知识库数据
+        """
         return {
             'id': raw.get('id') or meta.dataset_id,
             'name': raw.get('name') or '',
@@ -183,7 +280,7 @@ class AiKnowledgeService:
             'updateDate': raw.get('update_date') or '',
             'createTime': raw.get('create_time'),
             'updateTime': raw.get('update_time'),
-            # RuoYi ownership & visibility metadata
+            # RuoYi 归属与可见性元数据
             'visibility': meta.visibility,
             'ownerUserId': meta.owner_user_id,
             'ownerUserName': meta.owner_user_name,
@@ -194,6 +291,12 @@ class AiKnowledgeService:
 
     @staticmethod
     def _serialize_document(raw: dict[str, Any]) -> dict[str, Any]:
+        """
+        将上游文档数据序列化为前端所需的结构。
+
+        :param raw: 上游返回的文档原始数据
+        :return: 序列化后的文档数据
+        """
         return {
             'id': raw.get('id') or '',
             'datasetId': raw.get('dataset_id') or '',
@@ -219,6 +322,12 @@ class AiKnowledgeService:
 
     @staticmethod
     def _serialize_chunk(raw: dict[str, Any]) -> dict[str, Any]:
+        """
+        将上游分块数据序列化为前端所需的结构。
+
+        :param raw: 上游返回的分块原始数据
+        :return: 序列化后的分块数据
+        """
         return {
             'id': raw.get('id') or '',
             'content': raw.get('content') or '',
@@ -237,7 +346,12 @@ class AiKnowledgeService:
 
     @classmethod
     async def _fetch_all_upstream_datasets(cls, name: str | None = None) -> list[dict[str, Any]]:
-        """Fetch datasets from upstream RAGFlow service across pages (capped safely at 1000)."""
+        """
+        分页拉取上游 RAGFlow 的全部知识库，最多遍历 10 页。
+
+        :param name: 按名称过滤的搜索关键字
+        :return: 去重后的上游知识库列表
+        """
         all_items: list[dict[str, Any]] = []
         seen_ids: set[str] = set()
         batch_size = 100
@@ -271,13 +385,23 @@ class AiKnowledgeService:
         require_manage: bool = False,
         upstream_item: dict[str, Any] | None = None,
     ) -> DatasetAccessMeta:
-        """Load dataset metadata and verify view or manage access."""
+        """
+        加载知识库元数据并校验查看或管理权限。
+
+        :param db: 数据库会话
+        :param current_user: 当前登录用户信息
+        :param dataset_id: 知识库标识
+        :param require_manage: 是否要求管理权限
+        :param upstream_item: 已获取的上游知识库数据，避免重复请求
+        :return: 解析后的归属与可见性元数据
+        :raises HTTPException: 无权查看或管理该知识库时抛出 403
+        """
         is_admin = is_admin_user(current_user)
         user_id = int(current_user.user.user_id)
         db_meta = await AiKnowledgeDao.get_meta_by_dataset_id(db, dataset_id)
 
-        # If we have no local metadata yet and no upstream item was supplied, fetch upstream detail
-        # so inferred visibility aligns with upstream permission while never exposing private data.
+        # 本地缺少元数据且未传入上游数据时，向上游查询详情，
+        # 使推断的可见性与上游权限保持一致，同时不泄露私有数据。
         item = upstream_item
         if db_meta is None and item is None:
             try:
@@ -289,7 +413,7 @@ class AiKnowledgeService:
 
         user_map = await AiKnowledgeDao.get_user_display_map(
             db,
-            [db_meta.owner_user_id if db_meta is not None else DEFAULT_LEGACY_OWNER_ID],
+            [_meta_owner_user_id(db_meta) if db_meta is not None else DEFAULT_LEGACY_OWNER_ID],
         )
         meta = resolve_dataset_meta(dataset_id, db_meta, item, user_map)
 
@@ -300,11 +424,16 @@ class AiKnowledgeService:
         return meta
 
     # ------------------------------------------------------------------
-    # Health
+    # 健康检查
     # ------------------------------------------------------------------
 
     @classmethod
     async def health(cls) -> dict[str, Any]:
+        """
+        检查上游知识库服务的配置与连通状态。
+
+        :return: 包含在线状态、配置状态与提示信息的字典
+        """
         configured = bool((cls.client.settings.base_url or '').strip())
         if not configured:
             return {
@@ -333,12 +462,17 @@ class AiKnowledgeService:
             }
 
     # ------------------------------------------------------------------
-    # Embedding Models (from RuoYi Model Management)
+    # 嵌入模型（来自 RuoYi 模型管理）
     # ------------------------------------------------------------------
 
     @classmethod
     async def list_embedding_models(cls, db: AsyncSession) -> list[dict[str, Any]]:
-        """Return enabled embedding models maintained in AI Model Management."""
+        """
+        列出模型管理中启用的嵌入模型。
+
+        :param db: 数据库会话
+        :return: 可供知识库选择的嵌入模型列表
+        """
         models = await AiKnowledgeDao.list_enabled_embedding_models(db)
         return [
             {
@@ -353,7 +487,7 @@ class AiKnowledgeService:
         ]
 
     # ------------------------------------------------------------------
-    # Dataset CRUD & Sync
+    # 知识库增删改查与同步
     # ------------------------------------------------------------------
 
     @classmethod
@@ -368,6 +502,18 @@ class AiKnowledgeService:
         scope: str | None = None,
         visibility: str | None = None,
     ) -> dict[str, Any]:
+        """
+        按权限过滤并分页列出当前用户可见的知识库。
+
+        :param db: 数据库会话
+        :param current_user: 当前登录用户信息
+        :param page: 页码
+        :param page_size: 每页条数
+        :param name: 按名称过滤的搜索关键字
+        :param scope: 列表范围，可选 all、mine、public、private
+        :param visibility: 按可见性过滤，可选 private、public
+        :return: 分页结果及各类统计信息
+        """
         is_admin = is_admin_user(current_user)
         user_id = int(current_user.user.user_id)
         search_name = (name or '').strip() or None
@@ -375,7 +521,7 @@ class AiKnowledgeService:
         upstream_items = await cls._fetch_all_upstream_datasets(name=search_name)
         dataset_ids = [str(item.get('id')) for item in upstream_items if item.get('id')]
         meta_map = await AiKnowledgeDao.list_meta_by_dataset_ids(db, dataset_ids)
-        owner_ids = [m.owner_user_id for m in meta_map.values()] + [DEFAULT_LEGACY_OWNER_ID]
+        owner_ids = [_meta_owner_user_id(m) for m in meta_map.values()] + [DEFAULT_LEGACY_OWNER_ID]
         user_display_map = await AiKnowledgeDao.get_user_display_map(db, owner_ids)
 
         visible_rows: list[dict[str, Any]] = []
@@ -431,6 +577,15 @@ class AiKnowledgeService:
         current_user: CurrentUserModel,
         dataset_id: str,
     ) -> dict[str, Any]:
+        """
+        查询单个知识库的详情并校验查看权限。
+
+        :param db: 数据库会话
+        :param current_user: 当前登录用户信息
+        :param dataset_id: 知识库标识
+        :return: 序列化后的知识库详情
+        :raises HTTPException: 知识库不存在时抛出 404
+        """
         is_admin = is_admin_user(current_user)
         user_id = int(current_user.user.user_id)
 
@@ -453,6 +608,15 @@ class AiKnowledgeService:
         current_user: CurrentUserModel,
         body: AiKnowledgeDatasetCreateModel,
     ) -> dict[str, Any]:
+        """
+        创建知识库并记录本地归属与可见性元数据。
+
+        :param db: 数据库会话
+        :param current_user: 当前登录用户信息
+        :param body: 知识库创建请求参数
+        :return: 序列化后的新建知识库数据
+        :raises HTTPException: 上游未返回知识库 ID 时抛出 502
+        """
         is_admin = is_admin_user(current_user)
         user_id = int(current_user.user.user_id)
         owner_name = _current_user_display_name(current_user)
@@ -498,6 +662,15 @@ class AiKnowledgeService:
         dataset_id: str,
         body: AiKnowledgeDatasetUpdateModel,
     ) -> dict[str, Any]:
+        """
+        更新知识库信息并同步本地可见性元数据。
+
+        :param db: 数据库会话
+        :param current_user: 当前登录用户信息
+        :param dataset_id: 知识库标识
+        :param body: 知识库更新请求参数
+        :return: 序列化后的知识库详情
+        """
         meta = await cls._require_dataset_access(db, current_user, dataset_id, require_manage=True)
 
         upstream_payload: dict[str, Any] = {}
@@ -539,6 +712,15 @@ class AiKnowledgeService:
         current_user: CurrentUserModel,
         ids: list[str],
     ) -> dict[str, Any]:
+        """
+        批量删除知识库并清理本地元数据。
+
+        :param db: 数据库会话
+        :param current_user: 当前登录用户信息
+        :param ids: 待删除的知识库标识列表
+        :return: 已删除的标识列表与数量
+        :raises HTTPException: 未选择知识库时抛出 400
+        """
         clean_ids = [str(item).strip() for item in ids if str(item).strip()]
         if not clean_ids:
             raise HTTPException(status_code=400, detail='请选择要删除的知识库')
@@ -557,12 +739,20 @@ class AiKnowledgeService:
         db: AsyncSession,
         current_user: CurrentUserModel,
     ) -> dict[str, Any]:
+        """
+        触发上游元数据同步并为新发现的知识库补齐本地元数据。
+
+        :param db: 数据库会话
+        :param current_user: 当前登录用户信息
+        :return: 同步结果及初始化元数据数量
+        :raises HTTPException: 非管理员调用时抛出 403
+        """
         if not is_admin_user(current_user):
             raise HTTPException(status_code=403, detail='仅管理员可执行 RAGFlow 元数据同步')
 
         sync_result = await cls.client.request('POST', '/api/kb/datasets/sync')
 
-        # Ensure newly discovered RAGFlow datasets get default local metadata rows without overwriting existing ones.
+        # 为新发现的 RAGFlow 知识库补建默认的本地元数据，且不覆盖已有记录。
         upstream_items = await cls._fetch_all_upstream_datasets()
         dataset_ids = [str(item.get('id')) for item in upstream_items if item.get('id')]
         existing = await AiKnowledgeDao.list_meta_by_dataset_ids(db, dataset_ids)
@@ -592,7 +782,7 @@ class AiKnowledgeService:
         }
 
     # ------------------------------------------------------------------
-    # Document Management & Parsing
+    # 文档管理与解析
     # ------------------------------------------------------------------
 
     @classmethod
@@ -607,6 +797,18 @@ class AiKnowledgeService:
         keywords: str | None = None,
         status: str | None = None,
     ) -> dict[str, Any]:
+        """
+        分页列出指定知识库中的文档。
+
+        :param db: 数据库会话
+        :param current_user: 当前登录用户信息
+        :param dataset_id: 知识库标识
+        :param page: 页码
+        :param page_size: 每页条数
+        :param keywords: 按文档名过滤的关键字
+        :param status: 按解析状态过滤
+        :return: 分页后的文档列表
+        """
         await cls._require_dataset_access(db, current_user, dataset_id, require_manage=False)
         params: dict[str, Any] = {'page': page, 'page_size': page_size}
         if keywords and keywords.strip():
@@ -632,6 +834,16 @@ class AiKnowledgeService:
         dataset_id: str,
         document_id: str,
     ) -> dict[str, Any]:
+        """
+        查询知识库中单个文档的详情。
+
+        :param db: 数据库会话
+        :param current_user: 当前登录用户信息
+        :param dataset_id: 知识库标识
+        :param document_id: 文档标识
+        :return: 序列化后的文档详情
+        :raises HTTPException: 文档不存在时抛出 404
+        """
         await cls._require_dataset_access(db, current_user, dataset_id, require_manage=False)
         payload = await cls.client.request('GET', f'/api/kb/datasets/{dataset_id}/documents/{document_id}')
         if not isinstance(payload, dict):
@@ -646,6 +858,16 @@ class AiKnowledgeService:
         dataset_id: str,
         file: UploadFile,
     ) -> dict[str, Any]:
+        """
+        上传文档到指定知识库。
+
+        :param db: 数据库会话
+        :param current_user: 当前登录用户信息
+        :param dataset_id: 知识库标识
+        :param file: 待上传的文件
+        :return: 序列化后的文档数据
+        :raises HTTPException: 文件名缺失、文件为空或超过大小限制时抛出 400
+        """
         await cls._require_dataset_access(db, current_user, dataset_id, require_manage=True)
         filename = (file.filename or '').strip()
         if not filename:
@@ -679,6 +901,16 @@ class AiKnowledgeService:
         dataset_id: str,
         ids: list[str],
     ) -> dict[str, Any]:
+        """
+        批量删除知识库中的文档。
+
+        :param db: 数据库会话
+        :param current_user: 当前登录用户信息
+        :param dataset_id: 知识库标识
+        :param ids: 待删除的文档标识列表
+        :return: 已删除的标识列表与数量
+        :raises HTTPException: 未选择文档时抛出 400
+        """
         await cls._require_dataset_access(db, current_user, dataset_id, require_manage=True)
         clean_ids = [str(item).strip() for item in ids if str(item).strip()]
         if not clean_ids:
@@ -694,6 +926,16 @@ class AiKnowledgeService:
         dataset_id: str,
         document_ids: list[str],
     ) -> dict[str, Any]:
+        """
+        启动指定文档的解析任务。
+
+        :param db: 数据库会话
+        :param current_user: 当前登录用户信息
+        :param dataset_id: 知识库标识
+        :param document_ids: 待解析的文档标识列表
+        :return: 解析任务标识与上游响应
+        :raises HTTPException: 未选择文档时抛出 400
+        """
         await cls._require_dataset_access(db, current_user, dataset_id, require_manage=True)
         clean_ids = [str(item).strip() for item in document_ids if str(item).strip()]
         if not clean_ids:
@@ -713,6 +955,16 @@ class AiKnowledgeService:
         dataset_id: str,
         document_ids: list[str],
     ) -> dict[str, Any]:
+        """
+        停止指定文档的解析任务。
+
+        :param db: 数据库会话
+        :param current_user: 当前登录用户信息
+        :param dataset_id: 知识库标识
+        :param document_ids: 待停止解析的文档标识列表
+        :return: 解析任务标识与上游响应
+        :raises HTTPException: 未选择文档时抛出 400
+        """
         await cls._require_dataset_access(db, current_user, dataset_id, require_manage=True)
         clean_ids = [str(item).strip() for item in document_ids if str(item).strip()]
         if not clean_ids:
@@ -725,7 +977,7 @@ class AiKnowledgeService:
         return {'documentIds': clean_ids, 'result': result}
 
     # ------------------------------------------------------------------
-    # Chunks & Retrieval
+    # 分块与检索
     # ------------------------------------------------------------------
 
     @classmethod
@@ -739,6 +991,17 @@ class AiKnowledgeService:
         page: int = 1,
         page_size: int = 20,
     ) -> dict[str, Any]:
+        """
+        分页列出指定文档的分块数据。
+
+        :param db: 数据库会话
+        :param current_user: 当前登录用户信息
+        :param dataset_id: 知识库标识
+        :param document_id: 文档标识
+        :param page: 页码
+        :param page_size: 每页条数
+        :return: 分页后的分块列表及所属文档信息
+        """
         await cls._require_dataset_access(db, current_user, dataset_id, require_manage=False)
         payload = await cls.client.request(
             'GET',
@@ -767,6 +1030,15 @@ class AiKnowledgeService:
         current_user: CurrentUserModel,
         body: AiKnowledgeRetrievalModel,
     ) -> dict[str, Any]:
+        """
+        在多个知识库中执行检索并返回分块结果。
+
+        :param db: 数据库会话
+        :param current_user: 当前登录用户信息
+        :param body: 检索请求参数
+        :return: 检索到的分块、文档聚合与总数
+        :raises HTTPException: 未选择知识库时抛出 400
+        """
         clean_dataset_ids = [str(ds_id).strip() for ds_id in body.dataset_ids if str(ds_id).strip()]
         if not clean_dataset_ids:
             raise HTTPException(status_code=400, detail='请至少选择一个知识库进行检索')

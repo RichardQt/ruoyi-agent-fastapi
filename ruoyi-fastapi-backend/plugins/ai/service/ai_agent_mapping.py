@@ -1,4 +1,3 @@
-"""Map RuoYi AI models to AgentScope credentials and chat model configs."""
 import json
 from dataclasses import dataclass, field
 from hashlib import sha256
@@ -14,12 +13,19 @@ if TYPE_CHECKING:
 
 
 class UnsupportedProviderError(ValueError):
-    """Raised when a model cannot be represented by an AgentScope credential."""
+    """模型无法映射为 AgentScope 凭据时抛出。"""
 
 
 @dataclass(frozen=True)
 class CredentialSpec:
-    """An AgentScope credential payload plus its chat model parameters."""
+    """
+    AgentScope 凭据负载及其配套的对话模型参数。
+
+    :ivar credential_type: AgentScope 凭据类型。
+    :ivar model_class: 对话模型实现类名，无特殊实现时为空字符串。
+    :ivar data: 提交给凭据接口的负载数据。
+    :ivar parameters: 随凭据生效的对话模型参数。
+    """
 
     credential_type: str
     model_class: str
@@ -61,13 +67,28 @@ OPENAI_COMPATIBLE_PROVIDERS = frozenset(
 UNSUPPORTED_PROVIDERS = frozenset({'Cohere', 'Meta'})
 UNSUPPORTED_MODEL_TYPES = frozenset({'embedding', 'rerank', 'tts', 'asr'})
 
+
 def _require_api_key(api_key: str, provider: str) -> str:
+    """
+    校验并返回非空的 API Key。
+
+    :param api_key: 解密后的 API Key。
+    :param provider: 模型提供商名称。
+    :return: 非空的 API Key。
+    :raises UnsupportedProviderError: API Key 为空时抛出。
+    """
     if not api_key:
         raise UnsupportedProviderError(f'模型提供商 {provider} 缺少 API Key')
     return api_key
 
 
 def _xai_host(base_url: str | None) -> str:
+    """
+    从 Base URL 解析 xAI 的 API 主机名。
+
+    :param base_url: 模型配置的 Base URL，可为空。
+    :return: xAI API 主机名。
+    """
     if not base_url:
         return 'api.x.ai'
     parsed = urlparse(base_url if '://' in base_url else f'https://{base_url}')
@@ -75,6 +96,12 @@ def _xai_host(base_url: str | None) -> str:
 
 
 def _build_parameters(model: AiModels) -> dict[str, Any]:
+    """
+    组装随模型生效的生成参数。
+
+    :param model: ai_models 模型记录。
+    :return: 包含 temperature 与 max_tokens 的参数字典。
+    """
     parameters: dict[str, Any] = {}
     if model.temperature is not None:
         temperature = float(model.temperature)
@@ -87,10 +114,13 @@ def _build_parameters(model: AiModels) -> dict[str, Any]:
 
 
 def build_credential_spec(model: AiModels, api_key: str) -> CredentialSpec:  # noqa: PLR0912
-    """Convert an ``ai_models`` row into an AgentScope credential spec.
+    """
+    将 ai_models 记录转换为 AgentScope 凭据规格。
 
-    Raises:
-        UnsupportedProviderError: if the model type/provider cannot be mapped.
+    :param model: ai_models 模型记录。
+    :param api_key: 解密后的 API Key。
+    :return: 凭据类型、模型实现类与负载数据。
+    :raises UnsupportedProviderError: 模型类型或提供商无法映射为凭据时抛出。
     """
     provider = (model.provider or '').strip()
     model_type = (model.model_type or '').strip().lower()
@@ -159,7 +189,14 @@ def build_credential_spec(model: AiModels, api_key: str) -> CredentialSpec:  # n
 
 
 def compute_config_hash(model: AiModels, spec: CredentialSpec, api_key: str) -> str:
-    """Hash the model configuration without persisting the plaintext key."""
+    """
+    对模型配置计算哈希，不落盘明文密钥。
+
+    :param model: ai_models 模型记录。
+    :param spec: 已构建的凭据规格。
+    :param api_key: 解密后的 API Key。
+    :return: 配置指纹的十六进制摘要。
+    """
     payload = {
         'provider': model.provider,
         'model_code': model.model_code,
@@ -173,14 +210,25 @@ def compute_config_hash(model: AiModels, spec: CredentialSpec, api_key: str) -> 
 
 
 def build_probe_parameters(model: AiModels) -> dict[str, Any]:
-    """Return non-budget model parameters to validate during connectivity tests."""
+    """
+    返回连通性测试中需要校验的非计费模型参数。
+
+    :param model: ai_models 模型记录。
+    :return: 去除 max_tokens 后的探测参数。
+    """
     params = _build_parameters(model)
     params.pop('max_tokens', None)
     return params
 
 
 def build_chat_model_config(binding: 'AiAgentModelBinding', model: AiModels) -> dict[str, Any]:
-    """Build the ``chat_model_config`` object accepted by AgentScope sessions."""
+    """
+    构建 AgentScope 会话接受的 ``chat_model_config`` 对象。
+
+    :param binding: 模型与凭据的同步绑定。
+    :param model: ai_models 模型记录。
+    :return: 可直接传给会话的 chat_model_config 字典。
+    """
     return {
         'type': binding.credential_type,
         'credential_id': binding.credential_id,

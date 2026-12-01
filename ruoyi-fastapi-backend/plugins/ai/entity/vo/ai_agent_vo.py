@@ -5,7 +5,7 @@ from pydantic.alias_generators import to_camel
 
 
 class AiAgentSessionCreateModel(BaseModel):
-    """Create a chat session for the current user's default agent."""
+    """为当前用户的默认智能体创建聊天会话的请求参数。"""
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
 
@@ -15,7 +15,7 @@ class AiAgentSessionCreateModel(BaseModel):
 
 
 class AiAgentChatModel(BaseModel):
-    """Send a user message to an existing session."""
+    """向已有会话发送用户消息的请求参数。"""
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
 
@@ -27,18 +27,18 @@ class AiAgentChatModel(BaseModel):
 
 
 class AiAgentConfirmModel(BaseModel):
-    """Submit human-in-the-loop confirmations."""
+    """提交人工确认结果的请求参数。"""
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
 
     agent_id: str = Field(description='AgentScope代理ID')
     session_id: str = Field(description='AgentScope会话ID')
     reply_id: str = Field(description='待确认的回复ID')
-    confirm_results: list[dict] = Field(description='ConfirmResult 列表')
+    confirm_results: list[dict[str, Any]] = Field(description='ConfirmResult 列表')
 
 
 class AiAgentSessionRenameModel(BaseModel):
-    """Update a session's title, model, or safe permission mode."""
+    """更新会话标题、模型或安全权限模式的请求参数。"""
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
 
@@ -51,7 +51,7 @@ class AiAgentSessionRenameModel(BaseModel):
 
 
 class AiAgentModelSyncModel(BaseModel):
-    """Optionally restrict a full model sync to selected model ids."""
+    """可选地将全量模型同步限定到指定模型ID的请求参数。"""
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
 
@@ -59,7 +59,7 @@ class AiAgentModelSyncModel(BaseModel):
 
 
 class AiAgentProfileUpdateModel(BaseModel):
-    """Update the user's AgentScope agent profile."""
+    """更新用户 AgentScope 智能体资料的请求参数。"""
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
 
@@ -69,7 +69,7 @@ class AiAgentProfileUpdateModel(BaseModel):
 
 
 class AiAgentMcpClientModel(BaseModel):
-    """Single MCP client specification matching AgentScope MCPClient."""
+    """单个 MCP 客户端规格，与 AgentScope MCPClient 对应。"""
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
 
@@ -80,7 +80,7 @@ class AiAgentMcpClientModel(BaseModel):
 
 
 class AiAgentWorkspaceMcpAddModel(BaseModel):
-    """Add one or more MCP clients to a session workspace."""
+    """向会话工作区添加一个或多个 MCP 客户端的请求参数。"""
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
 
@@ -88,7 +88,7 @@ class AiAgentWorkspaceMcpAddModel(BaseModel):
 
 
 class AiAgentWorkspaceMcpLibraryModel(BaseModel):
-    """Attach MCPs from the user's library into a workspace."""
+    """将用户库中的 MCP 挂载到工作区的请求参数。"""
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
 
@@ -96,7 +96,7 @@ class AiAgentWorkspaceMcpLibraryModel(BaseModel):
 
 
 class AiAgentMcpUpdateModel(BaseModel):
-    """Update an installed MCP in the user's library."""
+    """更新用户库中已安装 MCP 的请求参数。"""
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
 
@@ -106,7 +106,7 @@ class AiAgentMcpUpdateModel(BaseModel):
 
 
 class AiAgentHubMcpInstallModel(BaseModel):
-    """Install an MCP card from a hub into the user's library."""
+    """从 Hub 安装 MCP 卡片到用户库的请求参数。"""
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
 
@@ -116,7 +116,7 @@ class AiAgentHubMcpInstallModel(BaseModel):
 
 
 class AiAgentWorkspaceSkillLibraryModel(BaseModel):
-    """Attach skills from the user's library into a workspace."""
+    """将用户库中的 Skill 挂载到工作区的请求参数。"""
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
 
@@ -124,7 +124,7 @@ class AiAgentWorkspaceSkillLibraryModel(BaseModel):
 
 
 class AiAgentHubSkillInstallModel(BaseModel):
-    """Install a skill card from a hub into the user's library."""
+    """从 Hub 安装 Skill 卡片到用户库的请求参数。"""
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
 

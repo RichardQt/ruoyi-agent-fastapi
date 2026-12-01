@@ -1,4 +1,3 @@
-"""Knowledge Base Management BFF endpoints for the AI plugin."""
 from typing import Annotated
 
 from fastapi import File, Path, Query, Response, UploadFile
@@ -33,34 +32,35 @@ ai_knowledge_controller = APIRouterPro(
 @ai_knowledge_controller.get(
     '/health',
     summary='知识库服务健康检查',
+    description='检查与配置的知识库服务的连通性',
     dependencies=[UserInterfaceAuthDependency('ai:knowledge:list')],
 )
 async def get_knowledge_health() -> Response:
-    """Check connectivity to the configured Knowledge Base service."""
     return ResponseUtil.success(data=await AiKnowledgeService.health())
 
 
 @ai_knowledge_controller.get(
     '/embedding-models',
     summary='获取模型管理中已启用的嵌入模型列表',
+    description='返回模型管理中已启用的嵌入模型，供知识库配置使用',
     dependencies=[UserInterfaceAuthDependency('ai:knowledge:list')],
 )
 async def list_knowledge_embedding_models(
     query_db: Annotated[AsyncSession, DBSessionDependency()],
 ) -> Response:
-    """Return enabled embedding models from AI Model Management for knowledge base configuration."""
     rows = await AiKnowledgeService.list_embedding_models(query_db)
     return ResponseUtil.success(rows=rows, dict_content={'total': len(rows)})
 
 
 # ----------------------------------------------------------------------
-# Dataset Management
+# 知识库管理
 # ----------------------------------------------------------------------
 
 
 @ai_knowledge_controller.get(
     '/datasets',
     summary='获取当前用户可见的知识库列表',
+    description='分页获取当前用户可见的知识库列表及统计信息',
     dependencies=[UserInterfaceAuthDependency('ai:knowledge:list')],
 )
 async def list_knowledge_datasets(
@@ -97,6 +97,7 @@ async def list_knowledge_datasets(
 @ai_knowledge_controller.post(
     '/datasets',
     summary='创建知识库',
+    description='按提交的配置创建新的知识库',
     dependencies=[UserInterfaceAuthDependency('ai:knowledge:list')],
 )
 async def create_knowledge_dataset(
@@ -111,6 +112,7 @@ async def create_knowledge_dataset(
 @ai_knowledge_controller.delete(
     '/datasets',
     summary='批量删除知识库',
+    description='按 ID 列表批量删除知识库',
     dependencies=[UserInterfaceAuthDependency('ai:knowledge:list')],
 )
 async def delete_knowledge_datasets(
@@ -125,6 +127,7 @@ async def delete_knowledge_datasets(
 @ai_knowledge_controller.post(
     '/datasets/sync',
     summary='从RAGFlow同步知识库元数据（仅管理员）',
+    description='从 RAGFlow 同步知识库元数据，仅管理员可用',
     dependencies=[UserInterfaceAuthDependency('ai:knowledge:list')],
 )
 async def sync_knowledge_datasets(
@@ -138,6 +141,7 @@ async def sync_knowledge_datasets(
 @ai_knowledge_controller.get(
     '/datasets/{dataset_id}',
     summary='获取知识库详情',
+    description='获取指定知识库的详细信息',
     dependencies=[UserInterfaceAuthDependency('ai:knowledge:list')],
 )
 async def get_knowledge_dataset_detail(
@@ -152,6 +156,7 @@ async def get_knowledge_dataset_detail(
 @ai_knowledge_controller.put(
     '/datasets/{dataset_id}',
     summary='更新知识库配置',
+    description='更新指定知识库的配置',
     dependencies=[UserInterfaceAuthDependency('ai:knowledge:list')],
 )
 async def update_knowledge_dataset(
@@ -165,13 +170,14 @@ async def update_knowledge_dataset(
 
 
 # ----------------------------------------------------------------------
-# Document Management & Parsing
+# 文档管理与解析
 # ----------------------------------------------------------------------
 
 
 @ai_knowledge_controller.get(
     '/datasets/{dataset_id}/documents',
     summary='获取知识库文档列表',
+    description='分页获取指定知识库中的文档列表',
     dependencies=[UserInterfaceAuthDependency('ai:knowledge:list')],
 )
 async def list_knowledge_documents(
@@ -201,6 +207,7 @@ async def list_knowledge_documents(
 @ai_knowledge_controller.post(
     '/datasets/{dataset_id}/documents/upload',
     summary='上传文档到知识库',
+    description='上传文档文件到指定知识库',
     dependencies=[UserInterfaceAuthDependency('ai:knowledge:list')],
 )
 async def upload_knowledge_document(
@@ -216,6 +223,7 @@ async def upload_knowledge_document(
 @ai_knowledge_controller.delete(
     '/datasets/{dataset_id}/documents',
     summary='批量删除知识库文档',
+    description='按 ID 列表批量删除指定知识库中的文档',
     dependencies=[UserInterfaceAuthDependency('ai:knowledge:list')],
 )
 async def delete_knowledge_documents(
@@ -231,6 +239,7 @@ async def delete_knowledge_documents(
 @ai_knowledge_controller.get(
     '/datasets/{dataset_id}/documents/{document_id}',
     summary='获取文档详情',
+    description='获取指定知识库中指定文档的详细信息',
     dependencies=[UserInterfaceAuthDependency('ai:knowledge:list')],
 )
 async def get_knowledge_document_detail(
@@ -246,6 +255,7 @@ async def get_knowledge_document_detail(
 @ai_knowledge_controller.post(
     '/datasets/{dataset_id}/parse',
     summary='启动文档解析',
+    description='启动指定知识库中指定文档的解析任务',
     dependencies=[UserInterfaceAuthDependency('ai:knowledge:list')],
 )
 async def start_knowledge_document_parse(
@@ -261,6 +271,7 @@ async def start_knowledge_document_parse(
 @ai_knowledge_controller.delete(
     '/datasets/{dataset_id}/parse',
     summary='停止文档解析',
+    description='停止指定知识库中指定文档的解析任务',
     dependencies=[UserInterfaceAuthDependency('ai:knowledge:list')],
 )
 async def stop_knowledge_document_parse(
@@ -274,13 +285,14 @@ async def stop_knowledge_document_parse(
 
 
 # ----------------------------------------------------------------------
-# Chunks & Retrieval
+# 文档分块与召回检索
 # ----------------------------------------------------------------------
 
 
 @ai_knowledge_controller.get(
     '/datasets/{dataset_id}/documents/{document_id}/chunks',
     summary='获取文档分块列表',
+    description='分页获取指定文档的分块列表',
     dependencies=[UserInterfaceAuthDependency('ai:knowledge:list')],
 )
 async def list_knowledge_document_chunks(
@@ -313,6 +325,7 @@ async def list_knowledge_document_chunks(
 @ai_knowledge_controller.post(
     '/retrieval',
     summary='知识库召回检索测试',
+    description='按提交的检索条件测试知识库召回效果',
     dependencies=[UserInterfaceAuthDependency('ai:knowledge:list')],
 )
 async def retrieve_knowledge_chunks(
@@ -325,13 +338,14 @@ async def retrieve_knowledge_chunks(
 
 
 # ----------------------------------------------------------------------
-# Knowledge Base Chat (Multi-KB RAG Streaming + Citations)
+# 知识库对话（多知识库 RAG 流式问答与引用）
 # ----------------------------------------------------------------------
 
 
 @ai_knowledge_controller.get(
     '/chat/options',
     summary='获取知识库对话可用知识库（按权限过滤）与对话模型列表',
+    description='返回按权限过滤的可用知识库与对话模型列表',
     dependencies=[UserInterfaceAuthDependency('ai:knowledge:chat')],
 )
 async def get_knowledge_chat_options(
@@ -345,6 +359,7 @@ async def get_knowledge_chat_options(
 @ai_knowledge_controller.post(
     '/chat/stream',
     summary='多知识库流式检索问答（SSE）',
+    description='以 SSE 流式返回多知识库检索增强问答结果及引用',
     dependencies=[UserInterfaceAuthDependency('ai:knowledge:chat')],
 )
 async def stream_knowledge_chat(

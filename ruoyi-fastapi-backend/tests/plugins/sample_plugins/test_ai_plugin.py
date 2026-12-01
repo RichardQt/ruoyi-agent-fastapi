@@ -118,10 +118,10 @@ def test_ai_plugin_runtime_paths_exist(frontend_framework: str) -> None:
         [plugin],
         [
             PluginModel(
-                pluginId='ai',
-                pluginName='AI 管理',
+                plugin_id='ai',
+                plugin_name='AI 管理',
                 version='0.2.3',
-                installedVersion='0.2.3',
+                installed_version='0.2.3',
                 enabled='0',
                 status='installed',
             )
@@ -168,7 +168,9 @@ def test_ai_plugin_sql_assets_own_ai_schema_and_seed_data() -> None:
     plugin_root = BACKEND_ROOT / 'plugins' / 'ai'
     mysql_migration = (plugin_root / 'migrations' / 'mysql' / '001_init.sql').read_text(encoding='utf-8')
     postgres_migration = (plugin_root / 'migrations' / 'postgresql' / '001_init.sql').read_text(encoding='utf-8')
-    mysql_agent_migration = (plugin_root / 'migrations' / 'mysql' / '002_agent_platform.sql').read_text(encoding='utf-8')
+    mysql_agent_migration = (plugin_root / 'migrations' / 'mysql' / '002_agent_platform.sql').read_text(
+        encoding='utf-8'
+    )
     postgres_agent_migration = (plugin_root / 'migrations' / 'postgresql' / '002_agent_platform.sql').read_text(
         encoding='utf-8'
     )

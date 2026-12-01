@@ -1,15 +1,16 @@
-"""Tests for BFF session model reconciliation, workspace confinement, and MCP/Skill proxying."""
 import io
 import json
 from collections.abc import AsyncGenerator
 from http import HTTPStatus
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import AsyncMock
 
 import httpx
 import pytest
 from fastapi import HTTPException, UploadFile
 
+from module_admin.entity.vo.user_vo import CurrentUserModel, UserInfoModel
 from plugins.ai.config import AiServiceSettings
 from plugins.ai.controller.ai_agent_controller import stream_agent_session
 from plugins.ai.service.ai_agent_client import AiAgentClient
@@ -20,6 +21,11 @@ from plugins.ai.service.ai_agent_service import (
 
 
 def _settings() -> AiServiceSettings:
+    """
+    构造指向测试侧车的客户端配置。
+
+    :return: 测试用的侧车配置
+    """
     return AiServiceSettings(
         base_url='http://sidecar.test',
         internal_token='internal-token',
@@ -29,7 +35,14 @@ def _settings() -> AiServiceSettings:
     )
 
 
-def _fake_db(model_row: object, bindings: list | None = None) -> AsyncMock:
+def _fake_db(model_row: object, bindings: list[Any] | None = None) -> AsyncMock:
+    """
+    构造返回固定模型行的模拟数据库会话。
+
+    :param model_row: 查询结果应返回的模型行
+    :param bindings: 未使用的预留参数
+    :return: 模拟的数据库会话
+    """
     db = AsyncMock()
     result = SimpleNamespace(scalars=lambda: SimpleNamespace(first=lambda: model_row))
     db.execute = AsyncMock(return_value=result)
@@ -39,9 +52,16 @@ def _fake_db(model_row: object, bindings: list | None = None) -> AsyncMock:
 @pytest.mark.asyncio
 async def test_send_chat_reconciles_stale_session_chat_model_config(monkeypatch: pytest.MonkeyPatch) -> None:
     """当模型在模型管理由 OpenAI 改为 OpenAIResponses 后，旧会话发送消息应先同步 PATCH 再入队 /chat/。"""
-    calls: list[tuple[str, str, dict | None]] = []
+    calls: list[tuple[str, str, dict[str, Any] | None]] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
+        """
+        记录请求序列并按方法与路径分发固定响应。
+
+        :param request: 待记录的请求
+        :return: 对应路径的模拟响应
+        :raises AssertionError: 收到未预期的请求时抛出
+        """
         body = json.loads(request.content) if request.content else None
         calls.append((request.method, request.url.path, body))
         if request.method == 'GET' and request.url.path == '/sessions/':
@@ -130,6 +150,12 @@ async def test_update_session_switches_model_and_permission_mode(monkeypatch: py
     captured = {}
 
     def handler(request: httpx.Request) -> httpx.Response:
+        """
+        捕获请求体并返回更新后的会话视图。
+
+        :param request: 待捕获的请求
+        :return: 包含会话配置的响应
+        """
         captured['body'] = json.loads(request.content)
         return httpx.Response(
             200,
@@ -208,7 +234,13 @@ async def test_workspace_directory_rejects_path_traversal(
 ) -> None:
     """工作区目录浏览必须拒绝绝对路径、父级跳转和空字节注入。"""
 
-    def handler(_: httpx.Request) -> httpx.Response:  # pragma: no cover - must reject before request
+    def handler(_: httpx.Request) -> httpx.Response:  # pragma: no cover - 应在请求前被拒绝
+        """
+        不应被调用的桩处理器，被调用说明危险路径未被拦截。
+
+        :param _: 未使用的请求对象
+        :raises AssertionError: 处理器被调用时抛出
+        """
         raise AssertionError('sidecar should not be called for unsafe path')
 
     client = AiAgentClient(settings=_settings(), transport=httpx.MockTransport(handler))
@@ -227,9 +259,17 @@ async def test_workspace_directory_rejects_symlink_escape_and_hides_host_root(
     """若工作区内软链接指向根外，BFF 应拒绝并始终向前端隐藏宿主机绝对路径。"""
 
     def handler(request: httpx.Request) -> httpx.Response:
+        """
+        按查询参数中的路径返回不同的目录列表，模拟软链接逃逸。
+
+        :param request: 携带 path 查询参数的请求
+        :return: 对应路径的目录列表响应
+        """
         path = request.url.params.get('path', '')
         if path == '':
-            return httpx.Response(200, json={'path': '/srv/ws/agent-1', 'entries': [{'name': 'skills', 'is_dir': True}]})
+            return httpx.Response(
+                200, json={'path': '/srv/ws/agent-1', 'entries': [{'name': 'skills', 'is_dir': True}]}
+            )
         if path == 'skills':
             return httpx.Response(200, json={'path': '/srv/ws/agent-1/skills', 'entries': []})
         return httpx.Response(200, json={'path': '/etc/outside', 'entries': []})
@@ -267,14 +307,25 @@ async def test_stream_agent_session_emits_initial_comment_frame_immediately(monk
     closed = {'response': False, 'client': False}
 
     class FakeResponse:
+        """模拟上游 SSE 响应的桩类。"""
+
         async def aiter_raw(self) -> AsyncGenerator[bytes, None]:
+            """
+            产出一条 REPLY_START 帧。
+
+            :yield: SSE 字节帧
+            """
             yield b'data: {"type":"REPLY_START"}\n\n'
 
         async def aclose(self) -> None:
+            """标记响应已关闭。"""
             closed['response'] = True
 
     class FakeClient:
+        """模拟上游 HTTP 客户端的桩类。"""
+
         async def aclose(self) -> None:
+            """标记客户端已关闭。"""
             closed['client'] = True
 
     monkeypatch.setattr(
@@ -283,7 +334,11 @@ async def test_stream_agent_session_emits_initial_comment_frame_immediately(monk
         AsyncMock(return_value=(FakeClient(), FakeResponse())),
     )
 
-    user = SimpleNamespace(user=SimpleNamespace(user_id=1))
+    user = CurrentUserModel(
+        user=UserInfoModel(user_id=1, user_name='admin', nick_name='管理员'),
+        roles=['admin'],
+        permissions=['*:*:*'],
+    )
     streaming = await stream_agent_session('sess-1', current_user=user, agent_id='agent-1', after=None)
 
     chunks = [chunk async for chunk in streaming.body_iterator]

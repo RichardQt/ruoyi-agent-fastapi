@@ -28,8 +28,8 @@ from module_admin.entity.do.post_do import SysPost
 from module_admin.entity.do.role_do import SysRole, SysRoleDept, SysRoleMenu
 from module_admin.entity.do.user_do import SysUser, SysUserPost, SysUserRole
 from module_generator.entity.do.gen_do import GenTable, GenTableColumn
-from plugins.ai.legacy.agno.entity.do.ai_chat_do import AiChatConfig
 from plugins.ai.entity.do.ai_model_do import AiModels
+from plugins.ai.legacy.agno.entity.do.ai_chat_do import AiChatConfig
 from plugins.core.management.entity.do.models import (
     SysPlugin,
     SysPluginConfig,

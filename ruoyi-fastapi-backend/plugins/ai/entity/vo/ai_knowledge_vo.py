@@ -21,6 +21,13 @@ class AiKnowledgeDatasetCreateModel(BaseModel):
     @field_validator('name')
     @classmethod
     def _strip_name(cls, value: str) -> str:
+        """
+        去除知识库名称首尾空白并校验非空。
+
+        :param value: 原始名称
+        :return: 去除首尾空白后的名称
+        :raises ValueError: 名称去除空白后为空时抛出
+        """
         stripped = value.strip()
         if not stripped:
             raise ValueError('知识库名称不能为空')
@@ -42,6 +49,13 @@ class AiKnowledgeDatasetUpdateModel(BaseModel):
     @field_validator('name')
     @classmethod
     def _strip_optional_name(cls, value: str | None) -> str | None:
+        """
+        去除可选知识库名称首尾空白并校验非空。
+
+        :param value: 原始名称，可为空值
+        :return: 去除首尾空白后的名称，未传入时为空值
+        :raises ValueError: 名称去除空白后为空时抛出
+        """
         if value is None:
             return None
         stripped = value.strip()
@@ -82,6 +96,13 @@ class AiKnowledgeRetrievalModel(BaseModel):
     @field_validator('question')
     @classmethod
     def _strip_question(cls, value: str) -> str:
+        """
+        去除检索问题首尾空白并校验非空。
+
+        :param value: 原始检索问题
+        :return: 去除首尾空白后的检索问题
+        :raises ValueError: 检索问题去除空白后为空时抛出
+        """
         stripped = value.strip()
         if not stripped:
             raise ValueError('检索问题不能为空')
@@ -115,6 +136,13 @@ class AiKnowledgeChatRequestModel(BaseModel):
     @field_validator('question')
     @classmethod
     def _strip_chat_question(cls, value: str) -> str:
+        """
+        去除提问内容首尾空白并校验非空。
+
+        :param value: 原始提问内容
+        :return: 去除首尾空白后的提问内容
+        :raises ValueError: 提问内容去除空白后为空时抛出
+        """
         stripped = value.strip()
         if not stripped:
             raise ValueError('提问内容不能为空')

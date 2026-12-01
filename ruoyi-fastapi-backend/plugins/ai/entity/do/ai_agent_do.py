@@ -6,9 +6,7 @@ from config.database import Base
 
 
 class AiAgentModelBinding(AuditTimeMixin, Base):
-    """
-    AI智能体模型凭证同步表
-    """
+    """AI智能体模型凭证同步表。"""
 
     __tablename__ = 'ai_agent_model_binding'
     __table_args__ = (
@@ -33,9 +31,7 @@ class AiAgentModelBinding(AuditTimeMixin, Base):
 
 
 class AiAgentProfile(AuditTimeMixin, Base):
-    """
-    AI智能体用户代理表
-    """
+    """AI智能体用户代理表。"""
 
     __tablename__ = 'ai_agent_profile'
     __table_args__ = (
