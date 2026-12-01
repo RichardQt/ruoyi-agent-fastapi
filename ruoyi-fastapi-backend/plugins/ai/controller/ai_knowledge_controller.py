@@ -1,0 +1,364 @@
+"""Knowledge Base Management BFF endpoints for the AI plugin."""
+from typing import Annotated
+
+from fastapi import File, Path, Query, Response, UploadFile
+from fastapi.responses import StreamingResponse
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from common.aspect.db_session import DBSessionDependency
+from common.aspect.interface_auth import UserInterfaceAuthDependency
+from common.aspect.pre_auth import CurrentUserDependency, PreAuthDependency
+from common.router import APIRouterPro
+from module_admin.entity.vo.user_vo import CurrentUserModel
+from plugins.ai.entity.vo.ai_knowledge_vo import (
+    AiKnowledgeBatchIdsModel,
+    AiKnowledgeChatRequestModel,
+    AiKnowledgeDatasetCreateModel,
+    AiKnowledgeDatasetUpdateModel,
+    AiKnowledgeParseModel,
+    AiKnowledgeRetrievalModel,
+)
+from plugins.ai.service.ai_knowledge_chat_service import AiKnowledgeChatService
+from plugins.ai.service.ai_knowledge_service import AiKnowledgeService
+from utils.response_util import ResponseUtil
+
+ai_knowledge_controller = APIRouterPro(
+    prefix='/ai/knowledge',
+    order_num=20,
+    tags=['AI管理-知识库'],
+    dependencies=[PreAuthDependency()],
+)
+
+
+@ai_knowledge_controller.get(
+    '/health',
+    summary='知识库服务健康检查',
+    dependencies=[UserInterfaceAuthDependency('ai:knowledge:list')],
+)
+async def get_knowledge_health() -> Response:
+    """Check connectivity to the configured Knowledge Base service."""
+    return ResponseUtil.success(data=await AiKnowledgeService.health())
+
+
+@ai_knowledge_controller.get(
+    '/embedding-models',
+    summary='获取模型管理中已启用的嵌入模型列表',
+    dependencies=[UserInterfaceAuthDependency('ai:knowledge:list')],
+)
+async def list_knowledge_embedding_models(
+    query_db: Annotated[AsyncSession, DBSessionDependency()],
+) -> Response:
+    """Return enabled embedding models from AI Model Management for knowledge base configuration."""
+    rows = await AiKnowledgeService.list_embedding_models(query_db)
+    return ResponseUtil.success(rows=rows, dict_content={'total': len(rows)})
+
+
+# ----------------------------------------------------------------------
+# Dataset Management
+# ----------------------------------------------------------------------
+
+
+@ai_knowledge_controller.get(
+    '/datasets',
+    summary='获取当前用户可见的知识库列表',
+    dependencies=[UserInterfaceAuthDependency('ai:knowledge:list')],
+)
+async def list_knowledge_datasets(
+    query_db: Annotated[AsyncSession, DBSessionDependency()],
+    current_user: Annotated[CurrentUserModel, CurrentUserDependency()],
+    page: int = Query(default=1, ge=1, description='页码'),
+    page_size: int = Query(default=30, ge=1, le=100, alias='pageSize', description='每页条数'),
+    name: str | None = Query(default=None, description='按名称搜索'),
+    scope: str | None = Query(default='all', description='筛选范围(all/mine/public/private)'),
+    visibility: str | None = Query(default=None, description='可见范围(private/public)'),
+) -> Response:
+    data = await AiKnowledgeService.list_datasets(
+        query_db,
+        current_user,
+        page=page,
+        page_size=page_size,
+        name=name,
+        scope=scope,
+        visibility=visibility,
+    )
+    return ResponseUtil.success(
+        rows=data['rows'],
+        dict_content={
+            'total': data['total'],
+            'page': data['page'],
+            'pageSize': data['pageSize'],
+            'isAdmin': data['isAdmin'],
+            'currentUserId': data['currentUserId'],
+            'stats': data['stats'],
+        },
+    )
+
+
+@ai_knowledge_controller.post(
+    '/datasets',
+    summary='创建知识库',
+    dependencies=[UserInterfaceAuthDependency('ai:knowledge:list')],
+)
+async def create_knowledge_dataset(
+    body: AiKnowledgeDatasetCreateModel,
+    query_db: Annotated[AsyncSession, DBSessionDependency()],
+    current_user: Annotated[CurrentUserModel, CurrentUserDependency()],
+) -> Response:
+    data = await AiKnowledgeService.create_dataset(query_db, current_user, body)
+    return ResponseUtil.success(data=data)
+
+
+@ai_knowledge_controller.delete(
+    '/datasets',
+    summary='批量删除知识库',
+    dependencies=[UserInterfaceAuthDependency('ai:knowledge:list')],
+)
+async def delete_knowledge_datasets(
+    body: AiKnowledgeBatchIdsModel,
+    query_db: Annotated[AsyncSession, DBSessionDependency()],
+    current_user: Annotated[CurrentUserModel, CurrentUserDependency()],
+) -> Response:
+    data = await AiKnowledgeService.delete_datasets(query_db, current_user, body.ids)
+    return ResponseUtil.success(data=data)
+
+
+@ai_knowledge_controller.post(
+    '/datasets/sync',
+    summary='从RAGFlow同步知识库元数据（仅管理员）',
+    dependencies=[UserInterfaceAuthDependency('ai:knowledge:list')],
+)
+async def sync_knowledge_datasets(
+    query_db: Annotated[AsyncSession, DBSessionDependency()],
+    current_user: Annotated[CurrentUserModel, CurrentUserDependency()],
+) -> Response:
+    data = await AiKnowledgeService.sync_datasets(query_db, current_user)
+    return ResponseUtil.success(data=data)
+
+
+@ai_knowledge_controller.get(
+    '/datasets/{dataset_id}',
+    summary='获取知识库详情',
+    dependencies=[UserInterfaceAuthDependency('ai:knowledge:list')],
+)
+async def get_knowledge_dataset_detail(
+    dataset_id: Annotated[str, Path(description='知识库ID')],
+    query_db: Annotated[AsyncSession, DBSessionDependency()],
+    current_user: Annotated[CurrentUserModel, CurrentUserDependency()],
+) -> Response:
+    data = await AiKnowledgeService.get_dataset(query_db, current_user, dataset_id)
+    return ResponseUtil.success(data=data)
+
+
+@ai_knowledge_controller.put(
+    '/datasets/{dataset_id}',
+    summary='更新知识库配置',
+    dependencies=[UserInterfaceAuthDependency('ai:knowledge:list')],
+)
+async def update_knowledge_dataset(
+    dataset_id: Annotated[str, Path(description='知识库ID')],
+    body: AiKnowledgeDatasetUpdateModel,
+    query_db: Annotated[AsyncSession, DBSessionDependency()],
+    current_user: Annotated[CurrentUserModel, CurrentUserDependency()],
+) -> Response:
+    data = await AiKnowledgeService.update_dataset(query_db, current_user, dataset_id, body)
+    return ResponseUtil.success(data=data)
+
+
+# ----------------------------------------------------------------------
+# Document Management & Parsing
+# ----------------------------------------------------------------------
+
+
+@ai_knowledge_controller.get(
+    '/datasets/{dataset_id}/documents',
+    summary='获取知识库文档列表',
+    dependencies=[UserInterfaceAuthDependency('ai:knowledge:list')],
+)
+async def list_knowledge_documents(
+    dataset_id: Annotated[str, Path(description='知识库ID')],
+    query_db: Annotated[AsyncSession, DBSessionDependency()],
+    current_user: Annotated[CurrentUserModel, CurrentUserDependency()],
+    page: int = Query(default=1, ge=1, description='页码'),
+    page_size: int = Query(default=20, ge=1, le=100, alias='pageSize', description='每页条数'),
+    keywords: str | None = Query(default=None, description='关键词搜索'),
+    status: str | None = Query(default=None, description='解析状态筛选'),
+) -> Response:
+    data = await AiKnowledgeService.list_documents(
+        query_db,
+        current_user,
+        dataset_id,
+        page=page,
+        page_size=page_size,
+        keywords=keywords,
+        status=status,
+    )
+    return ResponseUtil.success(
+        rows=data['rows'],
+        dict_content={'total': data['total'], 'page': data['page'], 'pageSize': data['pageSize']},
+    )
+
+
+@ai_knowledge_controller.post(
+    '/datasets/{dataset_id}/documents/upload',
+    summary='上传文档到知识库',
+    dependencies=[UserInterfaceAuthDependency('ai:knowledge:list')],
+)
+async def upload_knowledge_document(
+    dataset_id: Annotated[str, Path(description='知识库ID')],
+    query_db: Annotated[AsyncSession, DBSessionDependency()],
+    current_user: Annotated[CurrentUserModel, CurrentUserDependency()],
+    file: UploadFile = File(description='待上传文档'),
+) -> Response:
+    data = await AiKnowledgeService.upload_document(query_db, current_user, dataset_id, file)
+    return ResponseUtil.success(data=data)
+
+
+@ai_knowledge_controller.delete(
+    '/datasets/{dataset_id}/documents',
+    summary='批量删除知识库文档',
+    dependencies=[UserInterfaceAuthDependency('ai:knowledge:list')],
+)
+async def delete_knowledge_documents(
+    dataset_id: Annotated[str, Path(description='知识库ID')],
+    body: AiKnowledgeBatchIdsModel,
+    query_db: Annotated[AsyncSession, DBSessionDependency()],
+    current_user: Annotated[CurrentUserModel, CurrentUserDependency()],
+) -> Response:
+    data = await AiKnowledgeService.delete_documents(query_db, current_user, dataset_id, body.ids)
+    return ResponseUtil.success(data=data)
+
+
+@ai_knowledge_controller.get(
+    '/datasets/{dataset_id}/documents/{document_id}',
+    summary='获取文档详情',
+    dependencies=[UserInterfaceAuthDependency('ai:knowledge:list')],
+)
+async def get_knowledge_document_detail(
+    dataset_id: Annotated[str, Path(description='知识库ID')],
+    document_id: Annotated[str, Path(description='文档ID')],
+    query_db: Annotated[AsyncSession, DBSessionDependency()],
+    current_user: Annotated[CurrentUserModel, CurrentUserDependency()],
+) -> Response:
+    data = await AiKnowledgeService.get_document(query_db, current_user, dataset_id, document_id)
+    return ResponseUtil.success(data=data)
+
+
+@ai_knowledge_controller.post(
+    '/datasets/{dataset_id}/parse',
+    summary='启动文档解析',
+    dependencies=[UserInterfaceAuthDependency('ai:knowledge:list')],
+)
+async def start_knowledge_document_parse(
+    dataset_id: Annotated[str, Path(description='知识库ID')],
+    body: AiKnowledgeParseModel,
+    query_db: Annotated[AsyncSession, DBSessionDependency()],
+    current_user: Annotated[CurrentUserModel, CurrentUserDependency()],
+) -> Response:
+    data = await AiKnowledgeService.start_parse(query_db, current_user, dataset_id, body.document_ids)
+    return ResponseUtil.success(data=data)
+
+
+@ai_knowledge_controller.delete(
+    '/datasets/{dataset_id}/parse',
+    summary='停止文档解析',
+    dependencies=[UserInterfaceAuthDependency('ai:knowledge:list')],
+)
+async def stop_knowledge_document_parse(
+    dataset_id: Annotated[str, Path(description='知识库ID')],
+    body: AiKnowledgeParseModel,
+    query_db: Annotated[AsyncSession, DBSessionDependency()],
+    current_user: Annotated[CurrentUserModel, CurrentUserDependency()],
+) -> Response:
+    data = await AiKnowledgeService.stop_parse(query_db, current_user, dataset_id, body.document_ids)
+    return ResponseUtil.success(data=data)
+
+
+# ----------------------------------------------------------------------
+# Chunks & Retrieval
+# ----------------------------------------------------------------------
+
+
+@ai_knowledge_controller.get(
+    '/datasets/{dataset_id}/documents/{document_id}/chunks',
+    summary='获取文档分块列表',
+    dependencies=[UserInterfaceAuthDependency('ai:knowledge:list')],
+)
+async def list_knowledge_document_chunks(
+    dataset_id: Annotated[str, Path(description='知识库ID')],
+    document_id: Annotated[str, Path(description='文档ID')],
+    query_db: Annotated[AsyncSession, DBSessionDependency()],
+    current_user: Annotated[CurrentUserModel, CurrentUserDependency()],
+    page: int = Query(default=1, ge=1, description='页码'),
+    page_size: int = Query(default=20, ge=1, le=100, alias='pageSize', description='每页条数'),
+) -> Response:
+    data = await AiKnowledgeService.list_chunks(
+        query_db,
+        current_user,
+        dataset_id,
+        document_id,
+        page=page,
+        page_size=page_size,
+    )
+    return ResponseUtil.success(
+        rows=data['rows'],
+        dict_content={
+            'doc': data['doc'],
+            'total': data['total'],
+            'page': data['page'],
+            'pageSize': data['pageSize'],
+        },
+    )
+
+
+@ai_knowledge_controller.post(
+    '/retrieval',
+    summary='知识库召回检索测试',
+    dependencies=[UserInterfaceAuthDependency('ai:knowledge:list')],
+)
+async def retrieve_knowledge_chunks(
+    body: AiKnowledgeRetrievalModel,
+    query_db: Annotated[AsyncSession, DBSessionDependency()],
+    current_user: Annotated[CurrentUserModel, CurrentUserDependency()],
+) -> Response:
+    data = await AiKnowledgeService.retrieve(query_db, current_user, body)
+    return ResponseUtil.success(data=data)
+
+
+# ----------------------------------------------------------------------
+# Knowledge Base Chat (Multi-KB RAG Streaming + Citations)
+# ----------------------------------------------------------------------
+
+
+@ai_knowledge_controller.get(
+    '/chat/options',
+    summary='获取知识库对话可用知识库（按权限过滤）与对话模型列表',
+    dependencies=[UserInterfaceAuthDependency('ai:knowledge:chat')],
+)
+async def get_knowledge_chat_options(
+    query_db: Annotated[AsyncSession, DBSessionDependency()],
+    current_user: Annotated[CurrentUserModel, CurrentUserDependency()],
+) -> Response:
+    data = await AiKnowledgeChatService.get_chat_options(query_db, current_user)
+    return ResponseUtil.success(data=data)
+
+
+@ai_knowledge_controller.post(
+    '/chat/stream',
+    summary='多知识库流式检索问答（SSE）',
+    dependencies=[UserInterfaceAuthDependency('ai:knowledge:chat')],
+)
+async def stream_knowledge_chat(
+    body: AiKnowledgeChatRequestModel,
+    query_db: Annotated[AsyncSession, DBSessionDependency()],
+    current_user: Annotated[CurrentUserModel, CurrentUserDependency()],
+) -> StreamingResponse:
+    prepared = await AiKnowledgeChatService.prepare_chat_stream(query_db, current_user, body)
+    return StreamingResponse(
+        AiKnowledgeChatService.stream_chat(prepared),
+        media_type='text/event-stream',
+        headers={
+            'Cache-Control': 'no-cache, no-transform',
+            'Connection': 'keep-alive',
+            'X-Accel-Buffering': 'no',
+        },
+    )

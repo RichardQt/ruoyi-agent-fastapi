@@ -22,7 +22,7 @@
             clearable
             size="small"
             :prefix-icon="Search"
-            :placeholder="t('plugin.ai:agentChat.mcpSearchPlaceholder')"
+            :placeholder="t('plugin.ai:agentChat.mcpLibrarySearchPlaceholder')"
           />
           <el-button
             size="small"
@@ -60,13 +60,23 @@
             <div
               v-for="item in filteredLibrary"
               :key="item.id"
-              :class="['resource-card', { 'is-selected': selectedIds.has(item.id) }]"
+              :class="[
+                'resource-card',
+                {
+                  'is-selected': selectedIds.has(item.id),
+                  'is-pickable': canPick(item),
+                  'is-attached': hasSession && presentSet.has(item.name),
+                },
+              ]"
+              @click="canPick(item) && togglePick(item.id)"
             >
               <div class="resource-card__main">
                 <el-checkbox
                   v-if="hasSession"
                   :model-value="selectedIds.has(item.id)"
-                  :disabled="presentSet.has(item.name) || item.enabled === false"
+                  :disabled="!canPick(item)"
+                  :aria-label="item.display_name || item.name"
+                  @click.stop
                   @change="togglePick(item.id)"
                 />
                 <div class="resource-card__body">
@@ -94,7 +104,10 @@
                   </div>
                 </div>
               </div>
-              <div class="resource-card__actions">
+              <div
+                class="resource-card__actions"
+                @click.stop
+              >
                 <el-button
                   v-if="item.hub_id && item.card_id"
                   link
@@ -598,6 +611,9 @@ const safeExternalUrl = (url) => {
   }
 }
 
+const canPick = (item) =>
+  props.hasSession && !presentSet.value.has(item.name) && item.enabled !== false
+
 const togglePick = (id) => {
   const next = new Set(selectedIds.value)
   if (next.has(id)) {
@@ -937,9 +953,21 @@ watch(activeTab, (tab) => {
   border-color: var(--chat-border-strong);
 }
 
+.resource-card.is-pickable {
+  cursor: pointer;
+}
+
 .resource-card.is-selected {
   border-color: var(--chat-accent-border);
   background: var(--chat-accent-soft);
+}
+
+.resource-card.is-attached {
+  background: var(--chat-fill-subtle);
+}
+
+.resource-card.is-attached .resource-card__name {
+  color: var(--chat-ink-secondary);
 }
 
 .resource-card__main {
@@ -979,7 +1007,7 @@ watch(activeTab, (tab) => {
 
 .resource-card__desc {
   margin: 4px 0 0;
-  color: var(--chat-muted);
+  color: var(--chat-ink-secondary);
   font-size: var(--chat-fs-meta);
   line-height: 1.5;
 }
@@ -1014,9 +1042,16 @@ watch(activeTab, (tab) => {
   text-decoration: none;
 }
 
-.external-link:hover {
+.external-link:hover,
+.external-link:focus-visible {
   text-decoration: underline;
-  text-underline-offset: 2px;
+  text-underline-offset: 3px;
+}
+
+.external-link:focus-visible {
+  border-radius: var(--chat-radius-xs);
+  outline: none;
+  box-shadow: 0 0 0 2px var(--chat-focus-ring);
 }
 
 .tab-footer {

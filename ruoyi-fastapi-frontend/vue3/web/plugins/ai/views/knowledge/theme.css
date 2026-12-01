@@ -1,0 +1,174 @@
+/*
+ * Knowledge Base workbench design system tokens.
+ * Harmonizes directly with plugins/ai/views/agent-chat/theme.css:
+ * same radius family, neutral surface ladder, hairline borders, Element Plus accent,
+ * light & dark parity, tabular numerals, and RuoYi global tag resets.
+ */
+.kb-workbench-theme {
+  --kb-rail-width: 316px;
+  --kb-header-height: 58px;
+
+  --kb-radius-xs: 6px;
+  --kb-radius-sm: 8px;
+  --kb-radius-md: 12px;
+  --kb-radius-lg: 14px;
+  --kb-radius-pill: 999px;
+
+  --kb-canvas: var(--el-bg-color);
+  --kb-rail: color-mix(in srgb, var(--el-fill-color-lighter) 68%, var(--el-bg-color));
+  --kb-surface: var(--el-bg-color-overlay);
+  --kb-fill: color-mix(in srgb, var(--el-text-color-primary) 5.5%, transparent);
+  --kb-fill-subtle: color-mix(in srgb, var(--el-text-color-primary) 2.8%, var(--kb-canvas));
+  --kb-code-bg: color-mix(in srgb, var(--el-fill-color-light) 78%, var(--el-bg-color));
+
+  --kb-border: color-mix(in srgb, var(--el-text-color-primary) 10%, transparent);
+  --kb-border-strong: color-mix(in srgb, var(--el-text-color-primary) 18%, transparent);
+  --kb-inner-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  --kb-text: var(--el-text-color-primary);
+  --kb-ink-secondary: color-mix(in srgb, var(--el-text-color-primary) 78%, var(--kb-canvas));
+  --kb-muted: color-mix(in srgb, var(--el-text-color-primary) 52%, var(--kb-canvas));
+
+  --kb-accent: var(--el-color-primary);
+  --kb-accent-soft: color-mix(in srgb, var(--el-color-primary) 9%, var(--kb-surface));
+  --kb-accent-border: color-mix(in srgb, var(--el-color-primary) 32%, var(--kb-border));
+  --kb-focus-ring: color-mix(in srgb, var(--el-color-primary) 20%, transparent);
+
+  --kb-success: var(--el-color-success);
+  --kb-success-soft: color-mix(in srgb, var(--el-color-success) 11%, var(--kb-surface));
+  --kb-warning: var(--el-color-warning);
+  --kb-warning-soft: color-mix(in srgb, var(--el-color-warning) 12%, var(--kb-surface));
+  --kb-danger: var(--el-color-danger);
+  --kb-danger-soft: color-mix(in srgb, var(--el-color-danger) 10%, var(--kb-surface));
+
+  --kb-shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.045);
+  --kb-shadow-sm: 0 4px 14px rgba(15, 23, 42, 0.065), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --kb-shadow-md: 0 12px 32px rgba(15, 23, 42, 0.095), 0 2px 6px rgba(15, 23, 42, 0.04);
+
+  --kb-mono:
+    ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+  --kb-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--kb-text);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+html.dark .kb-workbench-theme {
+  --kb-canvas: #0f1012;
+  --kb-rail: #141619;
+  --kb-surface: #1a1c20;
+  --kb-fill: rgba(255, 255, 255, 0.06);
+  --kb-fill-subtle: rgba(255, 255, 255, 0.032);
+  --kb-code-bg: #15171b;
+
+  --kb-border: rgba(255, 255, 255, 0.085);
+  --kb-border-strong: rgba(255, 255, 255, 0.16);
+  --kb-inner-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.055);
+  --kb-text: #f3f4f6;
+  --kb-ink-secondary: rgba(243, 244, 246, 0.84);
+  --kb-muted: rgba(243, 244, 246, 0.56);
+
+  --kb-accent-soft: color-mix(in srgb, var(--el-color-primary) 15%, var(--kb-surface));
+  --kb-accent-border: color-mix(in srgb, var(--el-color-primary) 42%, var(--kb-border));
+  --kb-focus-ring: color-mix(in srgb, var(--el-color-primary) 26%, transparent);
+
+  --kb-success-soft: color-mix(in srgb, var(--el-color-success) 16%, var(--kb-surface));
+  --kb-warning-soft: color-mix(in srgb, var(--el-color-warning) 16%, var(--kb-surface));
+  --kb-danger-soft: color-mix(in srgb, var(--el-color-danger) 15%, var(--kb-surface));
+
+  --kb-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --kb-shadow-sm: 0 6px 18px rgba(0, 0, 0, 0.34), 0 1px 2px rgba(0, 0, 0, 0.24);
+  --kb-shadow-md: 0 16px 40px rgba(0, 0, 0, 0.48), 0 2px 8px rgba(0, 0, 0, 0.3);
+}
+
+/* Isolate from RuoYi global styles */
+.kb-workbench-theme aside {
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  line-height: 1.5;
+}
+
+.kb-workbench-theme label {
+  font-weight: inherit;
+}
+
+.kb-workbench-theme .kb-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.kb-workbench-theme ::selection {
+  background: color-mix(in srgb, var(--kb-accent) 22%, transparent);
+  color: inherit;
+}
+
+.kb-workbench-theme ::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.kb-workbench-theme ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.kb-workbench-theme ::-webkit-scrollbar-thumb {
+  border-radius: var(--kb-radius-pill);
+  background: color-mix(in srgb, var(--kb-muted) 28%, transparent);
+}
+
+.kb-workbench-theme ::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--kb-muted) 48%, transparent);
+}
+
+/* Shared dialog / drawer polish */
+.el-dialog.kb-dialog {
+  border: 1px solid var(--kb-border-strong);
+  border-radius: var(--kb-radius-lg);
+  background: var(--kb-surface);
+  box-shadow: var(--kb-shadow-md);
+  overflow: hidden;
+}
+
+.el-dialog.kb-dialog .el-dialog__header {
+  padding: 18px 22px 14px;
+  margin-right: 0;
+  border-bottom: 1px solid var(--kb-border);
+}
+
+.el-dialog.kb-dialog .el-dialog__title {
+  color: var(--kb-text);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.el-dialog.kb-dialog .el-dialog__body {
+  padding: 18px 22px;
+  color: var(--kb-text);
+}
+
+.el-dialog.kb-dialog .el-dialog__footer {
+  padding: 12px 22px 18px;
+  border-top: 1px solid var(--kb-border);
+}
+
+.el-drawer.kb-drawer .el-drawer__header {
+  margin-bottom: 0;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--kb-border);
+  color: var(--kb-text);
+  font-weight: 600;
+}
+
+.el-drawer.kb-drawer .el-drawer__body {
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}

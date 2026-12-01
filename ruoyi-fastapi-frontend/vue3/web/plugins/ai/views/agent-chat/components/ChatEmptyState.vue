@@ -42,21 +42,11 @@
     <template v-else>
       <div class="empty-state__intro">
         <div class="empty-state__hero">
-          <span
-            class="empty-state__glow"
-            aria-hidden="true"
-          />
           <AgentMark
             :size="52"
             class="empty-state__mark"
           />
         </div>
-        <p
-          v-if="agentName"
-          class="empty-state__eyebrow"
-        >
-          {{ agentName }}
-        </p>
         <h1 class="empty-state__title">{{ t('plugin.ai:agentChat.emptyTitle') }}</h1>
         <p class="empty-state__subtitle">{{ t('plugin.ai:agentChat.emptySubtitle') }}</p>
       </div>
@@ -198,40 +188,11 @@ const goModelSettings = () => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  margin-bottom: 18px;
-}
-
-.empty-state__glow {
-  position: absolute;
-  width: 240px;
-  height: 140px;
-  border-radius: 50%;
-  background: radial-gradient(
-    ellipse at center,
-    var(--chat-hero-glow) 0%,
-    color-mix(in srgb, var(--chat-hero-glow) 42%, transparent) 42%,
-    transparent 74%
-  );
-  pointer-events: none;
+  margin-bottom: 22px;
 }
 
 .empty-state__mark {
-  position: relative;
-  z-index: 1;
-  box-shadow: var(--chat-shadow-xs), var(--chat-inner-highlight);
-}
-
-.empty-state__eyebrow {
-  margin: 0 0 10px;
-  padding: 3px 11px;
-  border: 1px solid var(--chat-border);
-  border-radius: var(--chat-radius-pill);
-  background: var(--chat-fill-subtle);
-  color: var(--chat-muted);
-  font-size: var(--chat-fs-meta);
-  font-weight: 500;
-  letter-spacing: 0.01em;
-  line-height: 1.4;
+  box-shadow: var(--chat-shadow-sm), var(--chat-inner-highlight);
 }
 
 .empty-state__badge {
@@ -264,6 +225,7 @@ const goModelSettings = () => {
   font-weight: 650;
   letter-spacing: -0.03em;
   line-height: 1.24;
+  text-wrap: balance;
 }
 
 .empty-state__subtitle {
@@ -302,7 +264,8 @@ const goModelSettings = () => {
 .suggestion-card {
   display: grid;
   grid-template-columns: 36px 1fr;
-  grid-template-rows: auto auto;
+  grid-template-rows: auto 1fr;
+  align-content: start;
   column-gap: 13px;
   row-gap: 5px;
   padding: 16px 18px;
@@ -402,13 +365,10 @@ const goModelSettings = () => {
 }
 
 .suggestion-card__text {
-  display: -webkit-box;
-  overflow: hidden;
   color: var(--chat-ink-secondary);
   font-size: var(--chat-fs-sub);
   line-height: 1.55;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  text-wrap: pretty;
 }
 
 @keyframes hero-enter {

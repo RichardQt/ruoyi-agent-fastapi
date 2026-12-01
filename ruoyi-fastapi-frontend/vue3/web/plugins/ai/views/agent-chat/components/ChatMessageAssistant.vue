@@ -62,7 +62,7 @@
       </div>
 
       <footer
-        v-if="message.streaming"
+        v-if="message.streaming && !showTyping"
         class="assistant-message__meta is-live"
       >
         <span class="live-pulse"><i /></span>
@@ -416,7 +416,7 @@ onBeforeUnmount(() => {
   height: 5px;
   border-radius: 50%;
   background: var(--chat-muted);
-  animation: typing-bounce 1.4s ease-in-out infinite both;
+  animation: typing-wave 1.4s ease-in-out infinite both;
 }
 
 .typing span:nth-child(2) {
@@ -427,7 +427,7 @@ onBeforeUnmount(() => {
   animation-delay: 0.32s;
 }
 
-@keyframes typing-bounce {
+@keyframes typing-wave {
   0%,
   80%,
   100% {

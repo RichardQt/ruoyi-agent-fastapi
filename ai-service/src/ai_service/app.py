@@ -20,6 +20,7 @@ from .config import Settings, get_settings
 from .probe import probe_router
 from .safety import read_only_tools, safe_agent_middlewares
 from .security import InternalTokenMiddleware
+from .stream import stream_router
 
 
 def _build_message_bus(settings: Settings):
@@ -87,7 +88,8 @@ def build_app(settings: Settings | None = None) -> FastAPI:
     async def healthz() -> dict[str, str]:
         return {'status': 'ok'}
 
-    # 模型连通性探测：与聊天共用同一凭证解析路径（见 probe.py）。
+    # 模型连通性探测与流式补全：与聊天共用同一凭证解析路径（见 probe.py / stream.py）。
     app.include_router(probe_router)
+    app.include_router(stream_router)
 
     return app

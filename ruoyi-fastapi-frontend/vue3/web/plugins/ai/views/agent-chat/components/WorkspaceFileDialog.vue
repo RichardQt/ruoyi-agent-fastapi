@@ -29,7 +29,16 @@
       v-loading="loading"
       class="preview-body"
     >
-      <pre class="preview-code"><code>{{ file?.text || '' }}</code></pre>
+      <pre
+        v-if="file?.text"
+        class="preview-code"
+      ><code>{{ file.text }}</code></pre>
+      <p
+        v-else-if="!loading"
+        class="preview-empty"
+      >
+        {{ t('plugin.ai:agentChat.filesFileEmpty') }}
+      </p>
     </div>
   </el-dialog>
 </template>
@@ -79,6 +88,7 @@ const copyContent = async () => {
 }
 
 .preview-body {
+  min-height: 160px;
   max-height: 62vh;
   overflow: auto;
   border: 1px solid var(--chat-border);
@@ -95,5 +105,14 @@ const copyContent = async () => {
   line-height: 1.65;
   white-space: pre-wrap;
   word-break: break-word;
+  tab-size: 4;
+}
+
+.preview-empty {
+  margin: 0;
+  padding: 56px 16px;
+  color: var(--chat-muted);
+  font-size: var(--chat-fs-meta);
+  text-align: center;
 }
 </style>

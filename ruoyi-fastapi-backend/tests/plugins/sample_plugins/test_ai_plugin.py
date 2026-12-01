@@ -53,7 +53,7 @@ def test_ai_plugin_template_can_be_discovered() -> None:
     plugin = PluginScanner(BACKEND_ROOT / 'plugins').load_manifest(BACKEND_ROOT / 'plugins' / 'ai' / 'plugin.yaml')
 
     assert plugin.manifest.id == 'ai'
-    assert plugin.manifest.version == '0.2.2'
+    assert plugin.manifest.version == '0.2.3'
     assert plugin.manifest.backend.module == 'plugins.ai'
     assert plugin.manifest.backend.migrations == [
         'migrations/mysql/001_init.sql',
@@ -62,6 +62,8 @@ def test_ai_plugin_template_can_be_discovered() -> None:
         'migrations/postgresql/002_agent_platform.sql',
         'migrations/mysql/003_knowledge_route_name.sql',
         'migrations/postgresql/003_knowledge_route_name.sql',
+        'migrations/mysql/004_knowledge_dataset_meta.sql',
+        'migrations/postgresql/004_knowledge_dataset_meta.sql',
     ]
     assert plugin.manifest.backend.seeds == [
         'seeds/mysql/ai_provider_type.sql',
@@ -118,8 +120,8 @@ def test_ai_plugin_runtime_paths_exist(frontend_framework: str) -> None:
             PluginModel(
                 pluginId='ai',
                 pluginName='AI 管理',
-                version='0.2.2',
-                installedVersion='0.2.2',
+                version='0.2.3',
+                installedVersion='0.2.3',
                 enabled='0',
                 status='installed',
             )
@@ -176,6 +178,12 @@ def test_ai_plugin_sql_assets_own_ai_schema_and_seed_data() -> None:
     postgres_route_migration = (plugin_root / 'migrations' / 'postgresql' / '003_knowledge_route_name.sql').read_text(
         encoding='utf-8'
     )
+    mysql_kb_meta_migration = (plugin_root / 'migrations' / 'mysql' / '004_knowledge_dataset_meta.sql').read_text(
+        encoding='utf-8'
+    )
+    postgres_kb_meta_migration = (
+        plugin_root / 'migrations' / 'postgresql' / '004_knowledge_dataset_meta.sql'
+    ).read_text(encoding='utf-8')
     mysql_seed = (plugin_root / 'seeds' / 'mysql' / 'ai_provider_type.sql').read_text(encoding='utf-8')
     postgres_seed = (plugin_root / 'seeds' / 'postgresql' / 'ai_provider_type.sql').read_text(encoding='utf-8')
 
@@ -188,6 +196,11 @@ def test_ai_plugin_sql_assets_own_ai_schema_and_seed_data() -> None:
         assert 'create table if not exists ai_agent_model_binding' in sql_content
         assert 'create table if not exists ai_agent_profile' in sql_content
         assert 'drop table' not in sql_content
+    for sql_content in (mysql_kb_meta_migration, postgres_kb_meta_migration):
+        assert 'create table if not exists ai_knowledge_dataset_meta' in sql_content
+        assert 'drop table' not in sql_content
+    assert 'unique key uk_ai_kb_dataset_meta_dataset' in mysql_kb_meta_migration
+    assert 'create unique index if not exists uk_ai_kb_dataset_meta_dataset' in postgres_kb_meta_migration
     assert 'unique key uk_ai_agent_model_model' in mysql_agent_migration
     assert 'unique key uk_ai_agent_profile_user_key' in mysql_agent_migration
     assert 'create unique index if not exists uk_ai_agent_model_model' in postgres_agent_migration

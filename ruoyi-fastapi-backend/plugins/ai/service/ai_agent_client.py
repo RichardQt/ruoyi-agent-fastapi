@@ -207,5 +207,40 @@ class AiAgentClient:
                 await client.aclose()
         return client, response
 
+    async def open_model_stream(
+        self,
+        *,
+        user_id: str,
+        payload: dict,
+    ) -> tuple[httpx.AsyncClient, httpx.Response]:
+        """Open a streaming chat-model completion SSE stream on the sidecar."""
+        timeout = httpx.Timeout(
+            connect=self.settings.connect_timeout,
+            read=None,
+            write=self.settings.request_timeout,
+            pool=self.settings.connect_timeout,
+        )
+        client = self._new_client(timeout)
+        try:
+            request = client.build_request(
+                'POST',
+                '/model/stream/',
+                json=payload,
+                headers=self._headers(user_id, 'text/event-stream'),
+            )
+            response = await client.send(request, stream=True)
+        except Exception:
+            await client.aclose()
+            raise
+
+        if response.status_code >= HTTPStatus.BAD_REQUEST:
+            await response.aread()
+            try:
+                self._raise_for_upstream(response)
+            finally:
+                await response.aclose()
+                await client.aclose()
+        return client, response
+
 
 ai_agent_client = AiAgentClient()

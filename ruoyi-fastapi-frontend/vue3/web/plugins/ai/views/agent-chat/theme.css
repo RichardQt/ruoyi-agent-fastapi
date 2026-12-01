@@ -51,7 +51,6 @@
   --chat-user-bubble: color-mix(in srgb, var(--el-color-primary) 8.5%, var(--chat-surface));
   --chat-user-bubble-border: color-mix(in srgb, var(--el-color-primary) 20%, var(--chat-border));
   --chat-focus-ring: color-mix(in srgb, var(--el-color-primary) 18%, transparent);
-  --chat-hero-glow: color-mix(in srgb, var(--el-color-primary) 10%, transparent);
 
   /* Semantic tones */
   --chat-danger: var(--el-color-danger);
@@ -104,7 +103,6 @@ html.dark .agent-chat-theme {
   --chat-user-bubble: color-mix(in srgb, var(--el-color-primary) 16%, var(--chat-surface));
   --chat-user-bubble-border: color-mix(in srgb, var(--el-color-primary) 34%, transparent);
   --chat-focus-ring: color-mix(in srgb, var(--el-color-primary) 24%, transparent);
-  --chat-hero-glow: color-mix(in srgb, var(--el-color-primary) 14%, transparent);
 
   --chat-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.28);
   --chat-shadow-sm: 0 6px 18px rgba(0, 0, 0, 0.34), 0 1px 2px rgba(0, 0, 0, 0.24);
@@ -174,6 +172,11 @@ html.dark .agent-chat-theme {
 .el-dialog.agent-chat-dialog .el-dialog__footer {
   padding: 12px 22px 18px;
   border-top: 1px solid var(--chat-border);
+}
+
+.agent-chat-theme ::selection {
+  background: color-mix(in srgb, var(--chat-accent) 22%, transparent);
+  color: inherit;
 }
 
 .agent-chat-theme ::-webkit-scrollbar {

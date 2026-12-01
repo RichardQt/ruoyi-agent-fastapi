@@ -1,6 +1,6 @@
 from typing import Any
 
-from sqlalchemy import ColumnElement, delete, select, update
+from sqlalchemy import ColumnElement, delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from common.vo import PageModel
@@ -40,6 +40,18 @@ class AiModelDao:
         :param is_page: 是否开启分页
         :return: AI模型列表信息对象
         """
+        model_type_filter: Any = True
+        if query_object.model_type:
+            normalized_type = query_object.model_type.strip().lower()
+            if normalized_type == 'chat':
+                model_type_filter = or_(
+                    func.lower(AiModels.model_type) == 'chat',
+                    AiModels.model_type.is_(None),
+                    AiModels.model_type == '',
+                )
+            else:
+                model_type_filter = func.lower(AiModels.model_type) == normalized_type
+
         query = (
             select(AiModels)
             .where(
@@ -47,6 +59,7 @@ class AiModelDao:
                 AiModels.model_name.like(f'%{query_object.model_name}%') if query_object.model_name else True,
                 AiModels.model_code.like(f'%{query_object.model_code}%') if query_object.model_code else True,
                 AiModels.provider == query_object.provider if query_object.provider else True,
+                model_type_filter,
                 AiModels.status == query_object.status if query_object.status else True,
                 data_scope_sql,
             )

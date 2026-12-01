@@ -19,7 +19,7 @@
             clearable
             size="small"
             :prefix-icon="Search"
-            :placeholder="t('plugin.ai:agentChat.skillSearchPlaceholder')"
+            :placeholder="t('plugin.ai:agentChat.skillLibrarySearchPlaceholder')"
           />
           <el-button
             size="small"
@@ -57,13 +57,23 @@
             <div
               v-for="item in filteredLibrary"
               :key="item.id"
-              :class="['resource-card', { 'is-selected': selectedIds.has(item.id) }]"
+              :class="[
+                'resource-card',
+                {
+                  'is-selected': selectedIds.has(item.id),
+                  'is-pickable': canPick(item),
+                  'is-attached': hasSession && presentSet.has(item.name),
+                },
+              ]"
+              @click="canPick(item) && togglePick(item.id)"
             >
               <div class="resource-card__main">
                 <el-checkbox
                   v-if="hasSession"
                   :model-value="selectedIds.has(item.id)"
-                  :disabled="presentSet.has(item.name) || item.enabled === false"
+                  :disabled="!canPick(item)"
+                  :aria-label="item.display_name || item.name"
+                  @click.stop
                   @change="togglePick(item.id)"
                 />
                 <div class="resource-card__body">
@@ -91,7 +101,10 @@
                   </div>
                 </div>
               </div>
-              <div class="resource-card__actions">
+              <div
+                class="resource-card__actions"
+                @click.stop
+              >
                 <el-button
                   link
                   type="primary"
@@ -141,7 +154,10 @@
           :title="t('plugin.ai:agentChat.skillNoSessionDesc')"
         />
 
-        <div class="upload-box">
+        <div
+          :class="['upload-box', { 'is-clickable': canPickFolder }]"
+          @click="canPickFolder && triggerFolderPick()"
+        >
           <input
             ref="folderInputRef"
             type="file"
@@ -156,8 +172,8 @@
           <el-button
             type="primary"
             plain
-            :disabled="!hasSession || uploading"
-            @click="triggerFolderPick"
+            :disabled="!canPickFolder"
+            @click.stop="triggerFolderPick"
           >
             {{ t('plugin.ai:agentChat.skillPickFolder') }}
           </el-button>
@@ -456,6 +472,11 @@ const pickedSizeLabel = computed(() => {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
 })
 
+const canPick = (item) =>
+  props.hasSession && !presentSet.value.has(item.name) && item.enabled !== false
+
+const canPickFolder = computed(() => props.hasSession && !uploading.value)
+
 const togglePick = (id) => {
   const next = new Set(selectedIds.value)
   if (next.has(id)) {
@@ -712,9 +733,21 @@ watch(activeTab, (tab) => {
   border-color: var(--chat-border-strong);
 }
 
+.resource-card.is-pickable {
+  cursor: pointer;
+}
+
 .resource-card.is-selected {
   border-color: var(--chat-accent-border);
   background: var(--chat-accent-soft);
+}
+
+.resource-card.is-attached {
+  background: var(--chat-fill-subtle);
+}
+
+.resource-card.is-attached .resource-card__name {
+  color: var(--chat-ink-secondary);
 }
 
 .resource-card__main {
@@ -754,7 +787,7 @@ watch(activeTab, (tab) => {
 
 .resource-card__desc {
   margin: 4px 0 0;
-  color: var(--chat-muted);
+  color: var(--chat-ink-secondary);
   font-size: var(--chat-fs-meta);
   line-height: 1.5;
 }
@@ -796,11 +829,18 @@ watch(activeTab, (tab) => {
   border-radius: var(--chat-radius-md);
   background: var(--chat-fill-subtle);
   text-align: center;
-  transition: border-color var(--chat-m-out) var(--chat-ease);
+  transition:
+    border-color var(--chat-m-out) var(--chat-ease),
+    background-color var(--chat-m-out) var(--chat-ease);
 }
 
-.upload-box:hover {
+.upload-box.is-clickable {
+  cursor: pointer;
+}
+
+.upload-box.is-clickable:hover {
   border-color: var(--chat-accent-border);
+  background: var(--chat-accent-soft);
 }
 
 .upload-box__icon {

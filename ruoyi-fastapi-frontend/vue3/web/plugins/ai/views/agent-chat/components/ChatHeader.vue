@@ -698,12 +698,40 @@ const stateLabel = computed(() => {
     display: none;
   }
 
+  .chat-header__left {
+    min-width: 72px;
+  }
+
+  .chat-header__right {
+    flex: 0 1 auto;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .chat-header__tools {
+    gap: 0;
+  }
+
+  .icon-button {
+    width: 30px;
+    height: 30px;
+  }
+
+  .chat-header__divider:not(.is-right) {
+    display: none;
+  }
+
   .model-chip__provider {
     display: none;
   }
 
+  .model-picker {
+    min-width: 0;
+  }
+
   .model-select {
-    width: 128px;
+    width: 108px;
+    min-width: 0;
   }
 }
 

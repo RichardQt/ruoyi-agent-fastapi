@@ -99,10 +99,6 @@
               <span class="metric-tile__label">{{ t('plugin.ai:agentChat.metricsTools') }}</span>
               <span class="metric-tile__value">{{ toolCount }}</span>
             </div>
-            <div class="metric-tile">
-              <span class="metric-tile__label">{{ t('plugin.ai:agentChat.metricsModel') }}</span>
-              <span class="metric-tile__value is-small">{{ modelCode || '—' }}</span>
-            </div>
           </div>
 
           <section class="inspector-section">
@@ -590,7 +586,6 @@
         </template>
       </template>
 
-      <p class="chat-inspector__footnote">AgentScope runtime · workspace</p>
     </div>
   </aside>
 </template>
@@ -944,7 +939,7 @@ const trace = computed(() => {
   border-left: 1px solid var(--chat-border);
   background: var(--chat-rail);
   color: var(--chat-text);
-  font-size: 13px;
+  font-size: var(--chat-fs-sub);
   line-height: 1.5;
 }
 
@@ -964,7 +959,7 @@ const trace = computed(() => {
   align-items: center;
   gap: 7px;
   color: var(--chat-text);
-  font-size: 13px;
+  font-size: var(--chat-fs-sub);
   font-weight: 600;
   line-height: 1.3;
 }
@@ -1060,6 +1055,12 @@ const trace = computed(() => {
   box-shadow: var(--chat-shadow-xs), var(--chat-inner-highlight);
   color: var(--chat-text);
   font-weight: 600;
+}
+
+.inspector-tab:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--chat-focus-ring);
+  color: var(--chat-text);
 }
 
 .inspector-tab__badge {
@@ -1175,6 +1176,12 @@ const trace = computed(() => {
   color: var(--chat-danger);
 }
 
+.panel-card__remove:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--chat-focus-ring);
+  color: var(--chat-danger);
+}
+
 .panel-card__desc {
   margin: 6px 0 0;
   color: var(--chat-ink-secondary);
@@ -1189,7 +1196,7 @@ const trace = computed(() => {
 .panel-card__error {
   margin: 6px 0 0;
   color: var(--chat-danger);
-  font-size: 11px;
+  font-size: var(--chat-fs-label);
   line-height: 1.45;
   word-break: break-word;
 }
@@ -1233,6 +1240,13 @@ const trace = computed(() => {
   color: var(--chat-text);
 }
 
+.tools-toggle:focus-visible {
+  outline: none;
+  border-color: var(--chat-accent-border);
+  box-shadow: 0 0 0 2px var(--chat-focus-ring);
+  color: var(--chat-text);
+}
+
 .tools-toggle .el-icon {
   transition: transform var(--chat-m-in) var(--chat-ease);
 }
@@ -1256,8 +1270,8 @@ const trace = computed(() => {
   display: flex;
   flex-direction: column;
   gap: 1px;
-  font-size: 10.5px;
-  line-height: 1.4;
+  font-size: var(--chat-fs-label);
+  line-height: 1.45;
 }
 
 .tools-list code {
@@ -1285,7 +1299,7 @@ const trace = computed(() => {
   background: var(--chat-fill);
   color: var(--chat-muted);
   font-family: var(--chat-mono);
-  font-size: 10.5px;
+  font-size: var(--chat-fs-label);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1314,8 +1328,14 @@ const trace = computed(() => {
   transition: background-color var(--chat-m-out) var(--chat-ease);
 }
 
-.file-row:hover {
+.file-row:hover,
+.file-row:focus-visible {
   background: var(--chat-fill);
+}
+
+.file-row:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--chat-focus-ring);
 }
 
 .file-row__icon {
@@ -1340,7 +1360,8 @@ const trace = computed(() => {
   flex: none;
   color: var(--chat-muted);
   font-family: var(--chat-mono);
-  font-size: 10px;
+  font-size: var(--chat-fs-label);
+  font-variant-numeric: tabular-nums;
 }
 
 .file-row__chevron {
@@ -1355,7 +1376,7 @@ const trace = computed(() => {
   gap: 7px;
   margin: 0 2px 10px;
   color: var(--chat-muted);
-  font-size: 11px;
+  font-size: var(--chat-fs-meta);
 }
 
 .reply-state__dot {
@@ -1385,14 +1406,14 @@ const trace = computed(() => {
   margin-left: auto;
   overflow: hidden;
   font-family: var(--chat-mono);
-  font-size: 10px;
+  font-size: var(--chat-fs-label);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .metric-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -1427,12 +1448,6 @@ const trace = computed(() => {
   white-space: nowrap;
 }
 
-.metric-tile__value.is-small {
-  font-family: var(--chat-mono);
-  font-size: var(--chat-fs-meta);
-  font-weight: 500;
-}
-
 .inspector-section {
   margin-top: 20px;
 }
@@ -1440,9 +1455,9 @@ const trace = computed(() => {
 .inspector-section__title {
   margin: 0 0 8px;
   color: var(--chat-muted);
-  font-size: var(--chat-fs-label);
+  font-size: var(--chat-fs-meta);
   font-weight: 600;
-  letter-spacing: 0.04em;
+  line-height: 1.4;
 }
 
 .task-list {
@@ -1513,11 +1528,11 @@ const trace = computed(() => {
   height: 30px;
   padding: 0 4px 0 14px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--chat-radius-xs);
   background: transparent;
   color: var(--chat-muted);
   font: inherit;
-  font-size: 11px;
+  font-size: var(--chat-fs-meta);
   text-align: left;
   cursor: pointer;
   outline: none;
@@ -1526,6 +1541,10 @@ const trace = computed(() => {
 .trace-item:hover,
 .trace-item:focus-visible {
   background: var(--chat-fill);
+}
+
+.trace-item:focus-visible {
+  box-shadow: 0 0 0 2px var(--chat-focus-ring);
 }
 
 .trace-item__dot {
@@ -1580,7 +1599,8 @@ const trace = computed(() => {
     transform var(--chat-m-out) var(--chat-ease);
 }
 
-.trace-item:hover .trace-item__go {
+.trace-item:hover .trace-item__go,
+.trace-item:focus-visible .trace-item__go {
   opacity: 0.75;
   transform: translateX(2px);
 }
@@ -1638,7 +1658,7 @@ const trace = computed(() => {
 
 .info-list dt {
   color: var(--chat-muted);
-  font-size: 10.5px;
+  font-size: var(--chat-fs-meta);
 }
 
 .info-list dd {
@@ -1649,7 +1669,7 @@ const trace = computed(() => {
   margin: 0;
   overflow: hidden;
   color: var(--chat-text);
-  font-size: 11px;
+  font-size: var(--chat-fs-meta);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1661,16 +1681,22 @@ const trace = computed(() => {
   background: var(--chat-fill);
   color: var(--chat-text);
   font: inherit;
-  font-size: 10.5px;
+  font-size: var(--chat-fs-label);
   cursor: pointer;
   transition:
     border-color var(--chat-m-out) var(--chat-ease),
     color var(--chat-m-out) var(--chat-ease);
 }
 
-.perm-pill:hover {
+.perm-pill:hover,
+.perm-pill:focus-visible {
   border-color: var(--chat-accent-border);
   color: var(--chat-accent);
+}
+
+.perm-pill:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--chat-focus-ring);
 }
 
 .status-dot {
@@ -1714,7 +1740,7 @@ const trace = computed(() => {
   align-items: center;
   gap: 6px;
   color: var(--el-color-warning-dark-2);
-  font-size: 10.5px;
+  font-size: var(--chat-fs-meta);
   font-weight: 600;
   line-height: 1.5;
 }
@@ -1733,27 +1759,16 @@ const trace = computed(() => {
   flex-direction: column;
   gap: 1px;
   color: var(--el-color-warning-dark-2);
-  font-size: 10px;
+  font-size: var(--chat-fs-label);
   line-height: 1.45;
 }
 
 .sync-warning__list code {
   font-family: var(--chat-mono);
-  font-size: 10px;
 }
 
 .sync-warning__action {
   margin-top: 8px;
-}
-
-.chat-inspector__footnote {
-  margin: 24px 0 0;
-  color: var(--chat-muted);
-  font-family: var(--chat-mono);
-  font-size: 9.5px;
-  letter-spacing: 0.04em;
-  opacity: 0.65;
-  text-align: center;
 }
 
 @media (prefers-reduced-motion: reduce) {

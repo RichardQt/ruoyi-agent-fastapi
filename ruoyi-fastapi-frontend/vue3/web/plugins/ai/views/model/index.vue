@@ -38,6 +38,24 @@
         </el-select>
       </el-form-item>
       <el-form-item
+        :label="t('plugin.ai:modelType')"
+        prop="modelType"
+      >
+        <el-select
+          v-model="queryParams.modelType"
+          :placeholder="t('plugin.ai:chooseAModelType')"
+          clearable
+          style="width: 180px"
+        >
+          <el-option
+            v-for="item in modelTypeOptions"
+            :key="item.value"
+            :label="item.label()"
+            :value="item.value"
+          />
+        </el-select>
+      </el-form-item>
+      <el-form-item
         :label="t('plugin.ai:status')"
         prop="status"
       >
@@ -145,6 +163,21 @@
         </template>
       </el-table-column>
       <el-table-column
+        :label="t('plugin.ai:modelType')"
+        align="center"
+        prop="modelType"
+        width="120"
+      >
+        <template #default="scope">
+          <el-tag
+            :type="getModelTypeMeta(scope.row.modelType).tagType"
+            effect="light"
+          >
+            {{ getModelTypeMeta(scope.row.modelType).label }}
+          </el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column
         :label="t('plugin.ai:supportsReasoning')"
         align="center"
         prop="supportReasoning"
@@ -210,7 +243,12 @@
             type="primary"
             :icon="Connection"
             :loading="testingIds.has(scope.row.modelId)"
-            :disabled="scope.row.status !== '0'"
+            :disabled="scope.row.status !== '0' || !isChatModelType(scope.row.modelType)"
+            :title="
+              !isChatModelType(scope.row.modelType)
+                ? t('plugin.ai:testChatOnlyTip')
+                : undefined
+            "
             @click="handleTest(scope.row)"
             v-hasPermi="['ai:model:test']"
             >{{ t('plugin.ai:test') }}</el-button
@@ -257,7 +295,11 @@
             >
               <el-input
                 v-model="form.modelCode"
-                :placeholder="t('plugin.ai:enterModelCodeEGDeepseekR1')"
+                :placeholder="
+                  isEmbeddingForm
+                    ? t('plugin.ai:enterEmbeddingModelCodeHint')
+                    : t('plugin.ai:enterModelCodeEGDeepseekR1')
+                "
               />
             </el-form-item>
           </el-col>
@@ -280,6 +322,7 @@
               <el-select
                 v-model="form.provider"
                 :placeholder="t('plugin.ai:chooseAProvider')"
+                filterable
                 style="width: 100%"
               >
                 <el-option
@@ -293,15 +336,37 @@
           </el-col>
           <el-col :span="12">
             <el-form-item
-              :label="t('plugin.ai:modelSortOrder')"
-              prop="modelSort"
+              :label="t('plugin.ai:modelType')"
+              prop="modelType"
             >
-              <el-input-number
-                v-model="form.modelSort"
-                :min="0"
+              <el-select
+                v-model="form.modelType"
+                :placeholder="t('plugin.ai:chooseAModelType')"
+                filterable
+                allow-create
+                default-first-option
                 style="width: 100%"
-              />
+              >
+                <el-option
+                  v-for="item in modelTypeOptions"
+                  :key="item.value"
+                  :label="item.label()"
+                  :value="item.value"
+                />
+              </el-select>
             </el-form-item>
+          </el-col>
+          <el-col
+            v-if="isEmbeddingForm"
+            :span="24"
+          >
+            <el-alert
+              type="info"
+              :closable="false"
+              show-icon
+              :title="t('plugin.ai:embeddingModelFormTip')"
+              style="margin-bottom: 16px"
+            />
           </el-col>
           <el-col :span="24">
             <el-form-item
@@ -326,72 +391,75 @@
               />
             </el-form-item>
           </el-col>
+          <template v-if="isChatForm">
+            <el-col :span="12">
+              <el-form-item
+                :label="t('plugin.ai:maximumOutput')"
+                prop="maxTokens"
+              >
+                <el-input-number
+                  v-model="form.maxTokens"
+                  :min="0"
+                  style="width: 100%"
+                  :placeholder="t('plugin.ai:maximumOutput')"
+                />
+              </el-form-item>
+            </el-col>
+            <el-col :span="12">
+              <el-form-item
+                :label="t('plugin.ai:defaultTemperature')"
+                prop="temperature"
+              >
+                <el-input-number
+                  v-model="form.temperature"
+                  :min="0"
+                  :max="2"
+                  :step="0.1"
+                  :placeholder="t('plugin.ai:defaultTemperature')"
+                  style="width: 100%"
+                />
+              </el-form-item>
+            </el-col>
+            <el-col :span="12">
+              <el-form-item
+                :label="t('plugin.ai:supportsReasoning')"
+                prop="supportReasoning"
+              >
+                <el-radio-group v-model="form.supportReasoning">
+                  <el-radio
+                    v-for="dict in sys_yes_no"
+                    :key="dict.value"
+                    :value="dict.value"
+                    >{{ dict.label }}</el-radio
+                  >
+                </el-radio-group>
+              </el-form-item>
+            </el-col>
+            <el-col :span="12">
+              <el-form-item
+                :label="t('plugin.ai:supportsImages')"
+                prop="supportImages"
+              >
+                <el-radio-group v-model="form.supportImages">
+                  <el-radio
+                    v-for="dict in sys_yes_no"
+                    :key="dict.value"
+                    :value="dict.value"
+                    >{{ dict.label }}</el-radio
+                  >
+                </el-radio-group>
+              </el-form-item>
+            </el-col>
+          </template>
           <el-col :span="12">
             <el-form-item
-              :label="t('plugin.ai:maximumOutput')"
-              prop="maxTokens"
+              :label="t('plugin.ai:modelSortOrder')"
+              prop="modelSort"
             >
               <el-input-number
-                v-model="form.maxTokens"
+                v-model="form.modelSort"
                 :min="0"
                 style="width: 100%"
-                :placeholder="t('plugin.ai:maximumOutput')"
-              />
-            </el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item
-              :label="t('plugin.ai:defaultTemperature')"
-              prop="temperature"
-            >
-              <el-input-number
-                v-model="form.temperature"
-                :min="0"
-                :max="2"
-                :step="0.1"
-                :placeholder="t('plugin.ai:defaultTemperature')"
-                style="width: 100%"
-              />
-            </el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item
-              :label="t('plugin.ai:supportsReasoning')"
-              prop="supportReasoning"
-            >
-              <el-radio-group v-model="form.supportReasoning">
-                <el-radio
-                  v-for="dict in sys_yes_no"
-                  :key="dict.value"
-                  :value="dict.value"
-                  >{{ dict.label }}</el-radio
-                >
-              </el-radio-group>
-            </el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item
-              :label="t('plugin.ai:supportsImages')"
-              prop="supportImages"
-            >
-              <el-radio-group v-model="form.supportImages">
-                <el-radio
-                  v-for="dict in sys_yes_no"
-                  :key="dict.value"
-                  :value="dict.value"
-                  >{{ dict.label }}</el-radio
-                >
-              </el-radio-group>
-            </el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item
-              :label="t('plugin.ai:modelType')"
-              prop="modelType"
-            >
-              <el-input
-                v-model="form.modelType"
-                :placeholder="t('plugin.ai:enterAModelTypeOptional')"
               />
             </el-form-item>
           </el-col>
@@ -463,6 +531,28 @@ const multiple = ref(true)
 const total = ref(0)
 const title = ref('')
 
+const modelTypeOptions = [
+  { value: 'chat', label: () => t('plugin.ai:modelTypeChat'), tagType: '' },
+  { value: 'embedding', label: () => t('plugin.ai:modelTypeEmbedding'), tagType: 'success' },
+  { value: 'rerank', label: () => t('plugin.ai:modelTypeRerank'), tagType: 'warning' },
+  { value: 'tts', label: () => t('plugin.ai:modelTypeTts'), tagType: 'info' },
+  { value: 'asr', label: () => t('plugin.ai:modelTypeAsr'), tagType: 'info' },
+]
+
+function isChatModelType(modelType) {
+  const normalized = String(modelType || '').trim().toLowerCase()
+  return !normalized || normalized === 'chat'
+}
+
+function getModelTypeMeta(modelType) {
+  const normalized = String(modelType || '').trim().toLowerCase() || 'chat'
+  const matched = modelTypeOptions.find((item) => item.value === normalized)
+  if (matched) {
+    return { label: matched.label(), tagType: matched.tagType }
+  }
+  return { label: modelType, tagType: 'info' }
+}
+
 const data = reactive({
   form: {},
   queryParams: {
@@ -470,6 +560,7 @@ const data = reactive({
     pageSize: 10,
     modelCode: undefined,
     provider: undefined,
+    modelType: undefined,
     status: undefined,
   },
   rules: {
@@ -504,6 +595,10 @@ const data = reactive({
 })
 
 const { queryParams, form, rules } = toRefs(data)
+const isChatForm = computed(() => isChatModelType(form.value?.modelType))
+const isEmbeddingForm = computed(
+  () => String(form.value?.modelType || '').trim().toLowerCase() === 'embedding'
+)
 
 /** 查询列表 */
 function getList() {
@@ -535,7 +630,7 @@ function reset() {
     temperature: undefined,
     supportReasoning: 'N',
     supportImages: 'N',
-    modelType: undefined,
+    modelType: 'chat',
     status: '0',
     remark: undefined,
   }
@@ -573,7 +668,10 @@ function handleUpdate(row) {
   reset()
   const modelId = row.modelId || ids.value
   getModel(modelId).then((response) => {
-    form.value = response.data
+    form.value = {
+      ...response.data,
+      modelType: response.data?.modelType || 'chat',
+    }
     open.value = true
     title.value = () => t('plugin.ai:editModel')
   })

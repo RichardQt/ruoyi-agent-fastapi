@@ -1,7 +1,7 @@
 manifestVersion: 1
 id: ai
 name: AI 管理
-version: 0.2.2
+version: 0.2.3
 description: AI 平台插件：模型管理、智能体、知识库与编排（AgentScope 运行时）。
 
 metadata:
@@ -26,6 +26,8 @@ backend:
     - migrations/postgresql/002_agent_platform.sql
     - migrations/mysql/003_knowledge_route_name.sql
     - migrations/postgresql/003_knowledge_route_name.sql
+    - migrations/mysql/004_knowledge_dataset_meta.sql
+    - migrations/postgresql/004_knowledge_dataset_meta.sql
   seeds:
     - seeds/mysql/ai_provider_type.sql
     - seeds/postgresql/ai_provider_type.sql
