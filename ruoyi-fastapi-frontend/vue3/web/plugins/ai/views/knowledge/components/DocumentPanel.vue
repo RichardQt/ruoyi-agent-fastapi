@@ -75,7 +75,9 @@
             @click="$emit('parse', selectedDocIds)"
           >
             <el-icon><VideoPlay /></el-icon>
-            <span>{{ t('plugin.ai:knowledgeBase.batchParse', { count: selectedDocs.length }) }}</span>
+            <span>{{
+              t('plugin.ai:knowledgeBase.batchParse', { count: selectedDocs.length })
+            }}</span>
           </el-button>
           <el-button
             size="default"
@@ -242,7 +244,9 @@
           width="164"
         >
           <template #default="{ row }">
-            <span class="kb-tabular kb-cell-muted">{{ formatDateTime(row.updateDate || row.createDate) }}</span>
+            <span class="kb-tabular kb-cell-muted">{{
+              formatDateTime(row.updateDate || row.createDate)
+            }}</span>
           </template>
         </el-table-column>
 

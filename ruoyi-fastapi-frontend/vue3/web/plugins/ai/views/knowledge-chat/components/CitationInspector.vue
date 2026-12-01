@@ -66,7 +66,9 @@
         >
           <Document />
         </el-icon>
-        <p class="kbc-inspector__empty-title">{{ t('plugin.ai:knowledgeChat.noCitationsTitle') }}</p>
+        <p class="kbc-inspector__empty-title">
+          {{ t('plugin.ai:knowledgeChat.noCitationsTitle') }}
+        </p>
         <p class="kbc-inspector__empty-desc">{{ t('plugin.ai:knowledgeChat.noCitationsDesc') }}</p>
       </div>
 
@@ -121,7 +123,8 @@
               v-if="item.vectorSimilarity !== null && item.vectorSimilarity !== undefined"
               class="kbc-score"
             >
-              {{ t('plugin.ai:knowledgeBase.scoreVector') }} {{ formatScore(item.vectorSimilarity) }}
+              {{ t('plugin.ai:knowledgeBase.scoreVector') }}
+              {{ formatScore(item.vectorSimilarity) }}
             </span>
             <span
               v-if="item.termSimilarity !== null && item.termSimilarity !== undefined"

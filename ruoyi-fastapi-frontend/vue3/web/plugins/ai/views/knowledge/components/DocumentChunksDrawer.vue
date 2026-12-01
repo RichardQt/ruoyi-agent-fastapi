@@ -181,7 +181,9 @@
                 :type="normalizeRunStatus(detailDoc.run).tone"
                 effect="light"
               >
-                {{ t('plugin.ai:knowledgeBase.docStatus.' + normalizeRunStatus(detailDoc.run).key) }}
+                {{
+                  t('plugin.ai:knowledgeBase.docStatus.' + normalizeRunStatus(detailDoc.run).key)
+                }}
                 ({{ formatPercent(detailDoc.progress) }}%)
               </el-tag>
             </el-descriptions-item>
@@ -209,15 +211,21 @@
           </el-descriptions>
 
           <div class="kb-detail-section">
-            <h4 class="kb-detail-section__title">{{ t('plugin.ai:knowledgeBase.parseLogTitle') }}</h4>
-            <pre class="kb-log-box">{{ detailDoc.progressMsg?.trim() || t('plugin.ai:knowledgeBase.noParseLog') }}</pre>
+            <h4 class="kb-detail-section__title">
+              {{ t('plugin.ai:knowledgeBase.parseLogTitle') }}
+            </h4>
+            <pre class="kb-log-box">{{
+              detailDoc.progressMsg?.trim() || t('plugin.ai:knowledgeBase.noParseLog')
+            }}</pre>
           </div>
 
           <div
             v-if="detailDoc.parserConfig && Object.keys(detailDoc.parserConfig).length > 0"
             class="kb-detail-section"
           >
-            <h4 class="kb-detail-section__title">{{ t('plugin.ai:knowledgeBase.parserConfigTitle') }}</h4>
+            <h4 class="kb-detail-section__title">
+              {{ t('plugin.ai:knowledgeBase.parserConfigTitle') }}
+            </h4>
             <pre class="kb-log-box">{{ JSON.stringify(detailDoc.parserConfig, null, 2) }}</pre>
           </div>
         </template>
@@ -265,7 +273,11 @@ const detailDoc = ref(null)
 const filteredChunks = computed(() => {
   const q = localFilter.value.trim().toLowerCase()
   if (!q) return chunks.value
-  return chunks.value.filter((item) => String(item.content || '').toLowerCase().includes(q))
+  return chunks.value.filter((item) =>
+    String(item.content || '')
+      .toLowerCase()
+      .includes(q)
+  )
 })
 
 watch(

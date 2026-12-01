@@ -41,11 +41,26 @@ const markStyle = computed(() => ({
   flex: none;
   align-items: center;
   justify-content: center;
-  border: 1px solid color-mix(in srgb, var(--chat-accent, var(--el-color-primary)) 26%, var(--chat-border, var(--el-border-color-lighter)));
+  border: 1px solid
+    color-mix(
+      in srgb,
+      var(--chat-accent, var(--el-color-primary)) 26%,
+      var(--chat-border, var(--el-border-color-lighter))
+    );
   background: radial-gradient(
     circle at 30% 18%,
-    color-mix(in srgb, var(--chat-accent, var(--el-color-primary)) 18%, var(--chat-surface, var(--el-bg-color-overlay))) 0%,
-    color-mix(in srgb, var(--chat-accent, var(--el-color-primary)) 7%, var(--chat-surface, var(--el-bg-color-overlay))) 62%,
+    color-mix(
+        in srgb,
+        var(--chat-accent, var(--el-color-primary)) 18%,
+        var(--chat-surface, var(--el-bg-color-overlay))
+      )
+      0%,
+    color-mix(
+        in srgb,
+        var(--chat-accent, var(--el-color-primary)) 7%,
+        var(--chat-surface, var(--el-bg-color-overlay))
+      )
+      62%,
     var(--chat-surface, var(--el-bg-color-overlay)) 100%
   );
   box-shadow: var(--chat-inner-highlight, none);

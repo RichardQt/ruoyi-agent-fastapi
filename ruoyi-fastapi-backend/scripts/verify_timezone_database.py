@@ -23,7 +23,7 @@ BACKEND = Path(__file__).resolve().parents[1]
 MILLISECOND_PRECISION = 3
 # 包含插件制品、发布目标和 worker 状态表新增的 6 个 UTC 时刻字段。
 MAIN_INSTANT_COLUMNS = 79
-PLUGIN_INSTANT_COLUMNS = 4
+PLUGIN_INSTANT_COLUMNS = 6
 TIMEZONE_LENGTH = 64
 ASYNC_PROBE_ID = 99
 
@@ -65,7 +65,8 @@ def initialize(source: DataSourceSettings, report: dict[str, Any]) -> DataSource
     target = source.model_copy(update={'db_database': name, 'db_echo': False})
     report['database'] = name
     sql_name = 'ruoyi-fastapi.sql' if target.db_type == 'mysql' else 'ruoyi-fastapi-pg.sql'
-    scripts = [BACKEND / 'sql' / sql_name, BACKEND / 'plugins/ai/migrations' / target.db_type / '001_init.sql']
+    migrations_dir = BACKEND / 'plugins/ai/migrations' / target.db_type
+    scripts = [BACKEND / 'sql' / sql_name, *sorted(migrations_dir.glob('*.sql'))]
     contents = [path.read_text(encoding='utf-8') for path in scripts]
     assert all(not re.search(r'(?im)^\s*(USE\s|(?:DROP|CREATE)\s+DATABASE\b)', content) for content in contents)
     connection_args = {

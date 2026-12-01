@@ -148,7 +148,9 @@ const uploading = ref(false)
 const queue = ref([])
 let seq = 0
 
-const pendingCount = computed(() => queue.value.filter((i) => i.status === 'ready' || i.status === 'error').length)
+const pendingCount = computed(
+  () => queue.value.filter((i) => i.status === 'ready' || i.status === 'error').length
+)
 
 watch(
   () => props.modelValue,
@@ -170,7 +172,8 @@ function appendFiles(fileList) {
   const incoming = Array.from(fileList || [])
   for (const file of incoming) {
     const duplicate = queue.value.some(
-      (item) => item.file.name === file.name && item.file.size === file.size && item.status !== 'error'
+      (item) =>
+        item.file.name === file.name && item.file.size === file.size && item.status !== 'error'
     )
     if (duplicate) continue
     queue.value.push({

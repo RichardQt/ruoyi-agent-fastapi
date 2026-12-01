@@ -1,7 +1,12 @@
 <template>
   <div class="app-container">
     <el-card shadow="never">
-      <div slot="header" class="plugin-page-title">智能体对话</div>
+      <div
+        slot="header"
+        class="plugin-page-title"
+      >
+        智能体对话
+      </div>
       <div class="plugin-placeholder">功能建设中，敬请期待</div>
     </el-card>
   </div>

@@ -459,9 +459,7 @@ let hostMain = null
 
 const isRailInline = computed(() => viewportWidth.value >= 992)
 const isInspectorInline = computed(() => viewportWidth.value >= 1280)
-const isRailVisible = computed(() =>
-  isRailInline.value ? !railCollapsed.value : railOpen.value
-)
+const isRailVisible = computed(() => (isRailInline.value ? !railCollapsed.value : railOpen.value))
 const isInspectorVisible = computed(() =>
   isInspectorInline.value ? !inspectorCollapsed.value : inspectorOpen.value
 )

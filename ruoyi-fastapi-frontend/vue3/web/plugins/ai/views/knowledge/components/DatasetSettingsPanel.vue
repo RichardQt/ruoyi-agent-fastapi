@@ -5,7 +5,9 @@
       class="kb-readonly-banner"
     >
       <el-icon><InfoFilled /></el-icon>
-      <span>{{ t('plugin.ai:knowledgeBase.settingsReadOnlyNotice', { owner: dataset.ownerUserName }) }}</span>
+      <span>{{
+        t('plugin.ai:knowledgeBase.settingsReadOnlyNotice', { owner: dataset.ownerUserName })
+      }}</span>
     </div>
 
     <div class="kb-settings__scroll">
@@ -18,7 +20,9 @@
         class="kb-settings__form"
       >
         <section class="kb-settings-section">
-          <h3 class="kb-settings-section__title">{{ t('plugin.ai:knowledgeBase.sectionBasic') }}</h3>
+          <h3 class="kb-settings-section__title">
+            {{ t('plugin.ai:knowledgeBase.sectionBasic') }}
+          </h3>
 
           <el-form-item
             :label="t('plugin.ai:knowledgeBase.fieldName')"
@@ -89,7 +93,9 @@
         </section>
 
         <section class="kb-settings-section">
-          <h3 class="kb-settings-section__title">{{ t('plugin.ai:knowledgeBase.sectionModelAndParser') }}</h3>
+          <h3 class="kb-settings-section__title">
+            {{ t('plugin.ai:knowledgeBase.sectionModelAndParser') }}
+          </h3>
 
           <div class="kb-settings-grid">
             <el-form-item>
@@ -194,16 +200,24 @@
           <div class="kb-switch-row">
             <div class="kb-switch-item">
               <div>
-                <div class="kb-switch-item__title">{{ t('plugin.ai:knowledgeBase.fieldUseRaptor') }}</div>
-                <div class="kb-switch-item__desc">{{ t('plugin.ai:knowledgeBase.fieldUseRaptorDesc') }}</div>
+                <div class="kb-switch-item__title">
+                  {{ t('plugin.ai:knowledgeBase.fieldUseRaptor') }}
+                </div>
+                <div class="kb-switch-item__desc">
+                  {{ t('plugin.ai:knowledgeBase.fieldUseRaptorDesc') }}
+                </div>
               </div>
               <el-switch v-model="form.useRaptor" />
             </div>
 
             <div class="kb-switch-item">
               <div>
-                <div class="kb-switch-item__title">{{ t('plugin.ai:knowledgeBase.fieldUseGraphrag') }}</div>
-                <div class="kb-switch-item__desc">{{ t('plugin.ai:knowledgeBase.fieldUseGraphragDesc') }}</div>
+                <div class="kb-switch-item__title">
+                  {{ t('plugin.ai:knowledgeBase.fieldUseGraphrag') }}
+                </div>
+                <div class="kb-switch-item__desc">
+                  {{ t('plugin.ai:knowledgeBase.fieldUseGraphragDesc') }}
+                </div>
               </div>
               <el-switch v-model="form.useGraphrag" />
             </div>
@@ -235,7 +249,9 @@
         </section>
 
         <section class="kb-settings-section">
-          <h3 class="kb-settings-section__title">{{ t('plugin.ai:knowledgeBase.sectionAudit') }}</h3>
+          <h3 class="kb-settings-section__title">
+            {{ t('plugin.ai:knowledgeBase.sectionAudit') }}
+          </h3>
           <el-descriptions
             :column="2"
             border
@@ -337,10 +353,7 @@ import { useRouter } from 'vue-router'
 import { InfoFilled, Lock, Refresh, Unlock } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { useI18n } from '../../../i18n'
-import {
-  CHUNK_METHOD_OPTIONS,
-  formatDateTime,
-} from '../../../utils/knowledge/format'
+import { CHUNK_METHOD_OPTIONS, formatDateTime } from '../../../utils/knowledge/format'
 
 const props = defineProps({
   dataset: { type: Object, required: true },
@@ -409,7 +422,10 @@ const rules = {
 
 function hydrateFromDataset(ds) {
   if (!ds) return
-  const pc = ds.parserConfig && typeof ds.parserConfig === 'object' ? JSON.parse(JSON.stringify(ds.parserConfig)) : {}
+  const pc =
+    ds.parserConfig && typeof ds.parserConfig === 'object'
+      ? JSON.parse(JSON.stringify(ds.parserConfig))
+      : {}
   baseParserConfig = pc
   form.name = ds.name || ''
   form.description = ds.description || ''

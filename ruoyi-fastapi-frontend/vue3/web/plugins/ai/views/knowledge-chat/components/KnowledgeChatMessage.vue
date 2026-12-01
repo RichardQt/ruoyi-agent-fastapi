@@ -83,7 +83,7 @@
           <pre
             v-show="thinkingOpen"
             class="kbc-thinking__body"
-          >{{ message.thinking }}</pre>
+            >{{ message.thinking }}</pre>
         </div>
 
         <!-- Error callout -->
@@ -149,7 +149,9 @@
         >
           <span class="kbc-cite-strip__label">
             <el-icon :size="13"><Collection /></el-icon>
-            <span>{{ t('plugin.ai:knowledgeChat.inlineCitationsLabel', { count: message.citations.length }) }}</span>
+            <span>{{
+              t('plugin.ai:knowledgeChat.inlineCitationsLabel', { count: message.citations.length })
+            }}</span>
           </span>
           <div class="kbc-cite-strip__chips">
             <button
@@ -161,7 +163,9 @@
               @click="$emit('inspect-citation', { message, index: cite.index })"
             >
               <span class="kbc-cite-chip__idx kb-tabular">[{{ cite.index }}]</span>
-              <span class="kbc-cite-chip__doc">{{ cite.documentName || t('plugin.ai:knowledgeBase.unknownDocument') }}</span>
+              <span class="kbc-cite-chip__doc">{{
+                cite.documentName || t('plugin.ai:knowledgeBase.unknownDocument')
+              }}</span>
               <span
                 v-if="cite.similarity !== null && cite.similarity !== undefined"
                 class="kbc-cite-chip__score kb-tabular"
@@ -214,7 +218,9 @@
               @click="$emit('inspect-citation', { message, index: 1 })"
             >
               <el-icon><Document /></el-icon>
-              <span>{{ t('plugin.ai:knowledgeChat.viewAllCitations', { count: message.citations.length }) }}</span>
+              <span>{{
+                t('plugin.ai:knowledgeChat.viewAllCitations', { count: message.citations.length })
+              }}</span>
             </el-button>
           </div>
 
@@ -294,8 +300,8 @@ watch(
 onBeforeUnmount(stopElapsedTimer)
 
 const citationCount = computed(() => props.message.citations?.length || 0)
-const isWaitingFirstToken = computed(
-  () => Boolean(props.message.streaming && !props.message.content)
+const isWaitingFirstToken = computed(() =>
+  Boolean(props.message.streaming && !props.message.content)
 )
 const liveElapsedLabel = computed(() => {
   if (!props.message.streaming || liveElapsedMs.value < 200) return ''

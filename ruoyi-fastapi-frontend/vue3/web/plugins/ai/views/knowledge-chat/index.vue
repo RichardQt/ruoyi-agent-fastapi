@@ -81,13 +81,17 @@
                 :title="t('plugin.ai:knowledgeChat.retrievalSettings')"
               >
                 <el-icon><Setting /></el-icon>
-                <span class="kbc-hide-xs">{{ t('plugin.ai:knowledgeChat.retrievalSettings') }}</span>
+                <span class="kbc-hide-xs">{{
+                  t('plugin.ai:knowledgeChat.retrievalSettings')
+                }}</span>
               </el-button>
             </template>
 
             <div class="kbc-params-popover">
               <div class="kbc-param-row">
-                <span class="kbc-param-label">{{ t('plugin.ai:knowledgeBase.retrievalTopK') }}</span>
+                <span class="kbc-param-label">{{
+                  t('plugin.ai:knowledgeBase.retrievalTopK')
+                }}</span>
                 <el-input-number
                   v-model="retrievalConfig.topK"
                   :min="1"
@@ -99,8 +103,12 @@
 
               <div class="kbc-param-col">
                 <div class="kbc-param-row">
-                  <span class="kbc-param-label">{{ t('plugin.ai:knowledgeBase.retrievalThreshold') }}</span>
-                  <span class="kb-tabular">{{ retrievalConfig.similarityThreshold.toFixed(2) }}</span>
+                  <span class="kbc-param-label">{{
+                    t('plugin.ai:knowledgeBase.retrievalThreshold')
+                  }}</span>
+                  <span class="kb-tabular">{{
+                    retrievalConfig.similarityThreshold.toFixed(2)
+                  }}</span>
                 </div>
                 <el-slider
                   v-model="retrievalConfig.similarityThreshold"
@@ -113,8 +121,12 @@
 
               <div class="kbc-param-col">
                 <div class="kbc-param-row">
-                  <span class="kbc-param-label">{{ t('plugin.ai:knowledgeBase.retrievalVectorWeight') }}</span>
-                  <span class="kb-tabular">{{ retrievalConfig.vectorSimilarityWeight.toFixed(2) }}</span>
+                  <span class="kbc-param-label">{{
+                    t('plugin.ai:knowledgeBase.retrievalVectorWeight')
+                  }}</span>
+                  <span class="kb-tabular">{{
+                    retrievalConfig.vectorSimilarityWeight.toFixed(2)
+                  }}</span>
                 </div>
                 <el-slider
                   v-model="retrievalConfig.vectorSimilarityWeight"
@@ -137,7 +149,9 @@
               </div>
 
               <div class="kbc-param-row">
-                <span class="kbc-param-label">{{ t('plugin.ai:knowledgeBase.retrievalUseKg') }}</span>
+                <span class="kbc-param-label">{{
+                  t('plugin.ai:knowledgeBase.retrievalUseKg')
+                }}</span>
                 <el-switch
                   v-model="retrievalConfig.useKg"
                   size="small"
@@ -265,7 +279,9 @@
             <p class="kbc-empty-stage__desc">
               {{
                 selectedDatasets.length > 0
-                  ? t('plugin.ai:knowledgeChat.emptyDescSelected', { count: selectedDatasets.length })
+                  ? t('plugin.ai:knowledgeChat.emptyDescSelected', {
+                      count: selectedDatasets.length,
+                    })
                   : t('plugin.ai:knowledgeChat.emptyDescUnselected')
               }}
             </p>
@@ -438,7 +454,16 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import {
+  computed,
+  nextTick,
+  onActivated,
+  onBeforeUnmount,
+  onMounted,
+  reactive,
+  ref,
+  watch,
+} from 'vue'
 import { useRouter } from 'vue-router'
 import {
   Close,
@@ -629,7 +654,8 @@ function ensureActiveSession() {
       .filter((d) => d.chunkCount > 0)
       .slice(0, 2)
       .map((d) => d.id)
-    const fallbackIds = defaultIds.length > 0 ? defaultIds : datasets.value.slice(0, 1).map((d) => d.id)
+    const fallbackIds =
+      defaultIds.length > 0 ? defaultIds : datasets.value.slice(0, 1).map((d) => d.id)
     const fresh = createEmptySession(fallbackIds)
     sessions.value = [fresh, ...sessions.value]
     activeSessionId.value = fresh.id
@@ -642,13 +668,16 @@ function pruneUnavailableDatasets() {
   for (const session of sessions.value) {
     session.datasetIds = (session.datasetIds || []).filter((id) => validIds.has(id))
   }
-  if (activeSession.value && activeSession.value.datasetIds.length === 0 && datasets.value.length > 0) {
+  if (
+    activeSession.value &&
+    activeSession.value.datasetIds.length === 0 &&
+    datasets.value.length > 0
+  ) {
     const parsedIds = datasets.value
       .filter((d) => d.chunkCount > 0)
       .slice(0, 2)
       .map((d) => d.id)
-    activeSession.value.datasetIds =
-      parsedIds.length > 0 ? parsedIds : [datasets.value[0].id]
+    activeSession.value.datasetIds = parsedIds.length > 0 ? parsedIds : [datasets.value[0].id]
   }
   saveSessionsToStorage()
 }

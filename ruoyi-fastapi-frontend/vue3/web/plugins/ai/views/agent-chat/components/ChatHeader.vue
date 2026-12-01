@@ -186,7 +186,11 @@
         >
           <button
             type="button"
-            :class="['icon-button', 'chat-header__inspector-toggle', { 'is-active': inspectorVisible }]"
+            :class="[
+              'icon-button',
+              'chat-header__inspector-toggle',
+              { 'is-active': inspectorVisible },
+            ]"
             :aria-label="
               inspectorVisible
                 ? t('plugin.ai:agentChat.collapseInspector')
@@ -359,9 +363,7 @@ defineEmits([
 ])
 
 const activeModelId = computed(() =>
-  props.hasSession
-    ? (props.sessionModelId ?? props.selectedModelId)
-    : props.selectedModelId
+  props.hasSession ? (props.sessionModelId ?? props.selectedModelId) : props.selectedModelId
 )
 
 const stateLabel = computed(() => {

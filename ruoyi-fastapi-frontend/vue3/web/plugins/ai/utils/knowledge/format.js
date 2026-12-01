@@ -37,7 +37,9 @@ const RUN_STATUS_META = {
 }
 
 export function normalizeRunStatus(run) {
-  const key = String(run ?? 'UNSTART').trim().toUpperCase()
+  const key = String(run ?? 'UNSTART')
+    .trim()
+    .toUpperCase()
   return RUN_STATUS_META[key] || { key: 'unstart', tone: 'info', isRunning: false }
 }
 
@@ -95,12 +97,17 @@ export function formatDurationSeconds(seconds) {
 }
 
 export function getFileExtension(name, suffix = '') {
-  const raw = String(suffix || '').trim().replace(/^\./, '')
+  const raw = String(suffix || '')
+    .trim()
+    .replace(/^\./, '')
   if (raw) return raw.toUpperCase().slice(0, 6)
   const filename = String(name || '')
   const dot = filename.lastIndexOf('.')
   if (dot > 0 && dot < filename.length - 1) {
-    return filename.slice(dot + 1).toUpperCase().slice(0, 6)
+    return filename
+      .slice(dot + 1)
+      .toUpperCase()
+      .slice(0, 6)
   }
   return 'FILE'
 }

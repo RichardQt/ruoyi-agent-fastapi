@@ -144,14 +144,20 @@
             <span class="kb-meta-sep" />
 
             <span class="kb-meta-item">
-              <span class="kb-meta-item__label">{{ t('plugin.ai:knowledgeBase.fieldEmbeddingModel') }}</span>
-              <span class="kb-meta-item__value kb-mono">{{ activeDataset.embeddingModel || '—' }}</span>
+              <span class="kb-meta-item__label">{{
+                t('plugin.ai:knowledgeBase.fieldEmbeddingModel')
+              }}</span>
+              <span class="kb-meta-item__value kb-mono">{{
+                activeDataset.embeddingModel || '—'
+              }}</span>
             </span>
 
             <span class="kb-meta-sep" />
 
             <span class="kb-meta-item">
-              <span class="kb-meta-item__label">{{ t('plugin.ai:knowledgeBase.fieldChunkMethod') }}</span>
+              <span class="kb-meta-item__label">{{
+                t('plugin.ai:knowledgeBase.fieldChunkMethod')
+              }}</span>
               <span class="kb-meta-item__value">{{ activeDataset.chunkMethod || 'naive' }}</span>
             </span>
 
@@ -159,7 +165,9 @@
 
             <span class="kb-meta-item">
               <span class="kb-meta-item__label">{{ t('plugin.ai:knowledgeBase.colDocs') }}</span>
-              <span class="kb-meta-item__value">{{ formatCount(activeDataset.documentCount) }}</span>
+              <span class="kb-meta-item__value">{{
+                formatCount(activeDataset.documentCount)
+              }}</span>
             </span>
 
             <span class="kb-meta-sep" />
@@ -416,11 +424,7 @@ import {
   syncDatasets,
   updateDataset,
 } from '../../api/knowledge'
-import {
-  extractErrorMessage,
-  formatCount,
-  normalizeRunStatus,
-} from '../../utils/knowledge/format'
+import { extractErrorMessage, formatCount, normalizeRunStatus } from '../../utils/knowledge/format'
 import DatasetRail from './components/DatasetRail.vue'
 import DatasetFormDialog from './components/DatasetFormDialog.vue'
 import DocumentPanel from './components/DocumentPanel.vue'
@@ -751,7 +755,9 @@ async function handleDeleteDatasets(ids) {
     .slice(0, 3)
     .join('、')
   const suffix =
-    cleanIds.length > 3 ? t('plugin.ai:knowledgeBase.deleteMoreSuffix', { count: cleanIds.length }) : ''
+    cleanIds.length > 3
+      ? t('plugin.ai:knowledgeBase.deleteMoreSuffix', { count: cleanIds.length })
+      : ''
 
   try {
     await ElMessageBox.confirm(

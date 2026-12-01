@@ -61,8 +61,7 @@
   --chat-shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.045);
   --chat-shadow-sm: 0 4px 14px rgba(15, 23, 42, 0.065), 0 1px 2px rgba(15, 23, 42, 0.04);
   --chat-shadow-md: 0 12px 32px rgba(15, 23, 42, 0.095), 0 2px 6px rgba(15, 23, 42, 0.04);
-  --chat-composer-shadow:
-    0 2px 12px rgba(15, 23, 42, 0.055), 0 1px 2px rgba(15, 23, 42, 0.035);
+  --chat-composer-shadow: 0 2px 12px rgba(15, 23, 42, 0.055), 0 1px 2px rgba(15, 23, 42, 0.035);
 
   /* Typography & motion */
   --chat-mono:
@@ -107,8 +106,7 @@ html.dark .agent-chat-theme {
   --chat-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.28);
   --chat-shadow-sm: 0 6px 18px rgba(0, 0, 0, 0.34), 0 1px 2px rgba(0, 0, 0, 0.24);
   --chat-shadow-md: 0 16px 40px rgba(0, 0, 0, 0.48), 0 2px 8px rgba(0, 0, 0, 0.3);
-  --chat-composer-shadow:
-    0 6px 26px rgba(0, 0, 0, 0.42), var(--chat-inner-highlight);
+  --chat-composer-shadow: 0 6px 26px rgba(0, 0, 0, 0.42), var(--chat-inner-highlight);
 }
 
 /* Isolate workbench panels from RuoYi global tag rules in src/assets/styles/index.scss */

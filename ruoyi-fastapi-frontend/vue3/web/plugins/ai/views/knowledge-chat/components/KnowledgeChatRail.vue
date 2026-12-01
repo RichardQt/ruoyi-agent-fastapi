@@ -122,7 +122,9 @@
 
         <div class="kbc-bulk-row">
           <span class="kbc-bulk-summary kb-tabular">
-            {{ t('plugin.ai:knowledgeChat.selectedKbSummary', { count: selectedDatasetIds.length }) }}
+            {{
+              t('plugin.ai:knowledgeChat.selectedKbSummary', { count: selectedDatasetIds.length })
+            }}
           </span>
           <div class="kbc-bulk-actions">
             <el-button
@@ -255,7 +257,9 @@
                   </span>
                 </span>
                 <span class="kbc-sep">·</span>
-                <span>{{ t('plugin.ai:knowledgeBase.docCountShort', { count: item.documentCount }) }}</span>
+                <span>{{
+                  t('plugin.ai:knowledgeBase.docCountShort', { count: item.documentCount })
+                }}</span>
                 <span class="kbc-sep">·</span>
                 <span :class="{ 'is-warn': item.chunkCount === 0 }">
                   {{
@@ -313,9 +317,17 @@
                 {{ session.title || t('plugin.ai:knowledgeChat.untitledChat') }}
               </div>
               <div class="kbc-session-item__meta kb-tabular">
-                <span>{{ t('plugin.ai:knowledgeChat.sessionKbCount', { count: session.datasetIds?.length || 0 }) }}</span>
+                <span>{{
+                  t('plugin.ai:knowledgeChat.sessionKbCount', {
+                    count: session.datasetIds?.length || 0,
+                  })
+                }}</span>
                 <span class="kbc-sep">·</span>
-                <span>{{ t('plugin.ai:knowledgeChat.sessionMsgCount', { count: session.messages?.length || 0 }) }}</span>
+                <span>{{
+                  t('plugin.ai:knowledgeChat.sessionMsgCount', {
+                    count: session.messages?.length || 0,
+                  })
+                }}</span>
               </div>
             </div>
 
@@ -420,7 +432,13 @@ const filteredDatasets = computed(() => {
     if (scope.value === 'mine' && !item.isOwner) return false
     if (scope.value === 'public' && item.visibility !== 'public') return false
     if (scope.value === 'private' && item.visibility !== 'private') return false
-    if (q && !String(item.name || '').toLowerCase().includes(q)) return false
+    if (
+      q &&
+      !String(item.name || '')
+        .toLowerCase()
+        .includes(q)
+    )
+      return false
     return true
   })
 })

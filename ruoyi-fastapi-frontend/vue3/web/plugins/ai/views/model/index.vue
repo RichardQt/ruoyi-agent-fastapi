@@ -245,9 +245,7 @@
             :loading="testingIds.has(scope.row.modelId)"
             :disabled="scope.row.status !== '0' || !isChatModelType(scope.row.modelType)"
             :title="
-              !isChatModelType(scope.row.modelType)
-                ? t('plugin.ai:testChatOnlyTip')
-                : undefined
+              !isChatModelType(scope.row.modelType) ? t('plugin.ai:testChatOnlyTip') : undefined
             "
             @click="handleTest(scope.row)"
             v-hasPermi="['ai:model:test']"
@@ -540,12 +538,17 @@ const modelTypeOptions = [
 ]
 
 function isChatModelType(modelType) {
-  const normalized = String(modelType || '').trim().toLowerCase()
+  const normalized = String(modelType || '')
+    .trim()
+    .toLowerCase()
   return !normalized || normalized === 'chat'
 }
 
 function getModelTypeMeta(modelType) {
-  const normalized = String(modelType || '').trim().toLowerCase() || 'chat'
+  const normalized =
+    String(modelType || '')
+      .trim()
+      .toLowerCase() || 'chat'
   const matched = modelTypeOptions.find((item) => item.value === normalized)
   if (matched) {
     return { label: matched.label(), tagType: matched.tagType }
@@ -597,7 +600,10 @@ const data = reactive({
 const { queryParams, form, rules } = toRefs(data)
 const isChatForm = computed(() => isChatModelType(form.value?.modelType))
 const isEmbeddingForm = computed(
-  () => String(form.value?.modelType || '').trim().toLowerCase() === 'embedding'
+  () =>
+    String(form.value?.modelType || '')
+      .trim()
+      .toLowerCase() === 'embedding'
 )
 
 /** 查询列表 */

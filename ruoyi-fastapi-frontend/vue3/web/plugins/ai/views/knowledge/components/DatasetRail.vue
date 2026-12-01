@@ -267,9 +267,13 @@
                 </span>
               </span>
               <span class="kb-dataset-row__sep">·</span>
-              <span>{{ t('plugin.ai:knowledgeBase.docCountShort', { count: item.documentCount }) }}</span>
+              <span>{{
+                t('plugin.ai:knowledgeBase.docCountShort', { count: item.documentCount })
+              }}</span>
               <span class="kb-dataset-row__sep">·</span>
-              <span>{{ t('plugin.ai:knowledgeBase.chunkCountShort', { count: item.chunkCount }) }}</span>
+              <span>{{
+                t('plugin.ai:knowledgeBase.chunkCountShort', { count: item.chunkCount })
+              }}</span>
             </div>
           </div>
         </div>
@@ -280,7 +284,17 @@
 
 <script setup>
 import { computed } from 'vue'
-import { FolderOpened, Key, Lock, Plus, Refresh, Search, Unlock, User, View } from '@element-plus/icons-vue'
+import {
+  FolderOpened,
+  Key,
+  Lock,
+  Plus,
+  Refresh,
+  Search,
+  Unlock,
+  User,
+  View,
+} from '@element-plus/icons-vue'
 import { useI18n } from '../../../i18n'
 
 const props = defineProps({

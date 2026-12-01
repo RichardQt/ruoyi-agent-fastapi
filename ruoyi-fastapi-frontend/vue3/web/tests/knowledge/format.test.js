@@ -39,13 +39,24 @@ function run() {
   assert.equal(getFileExtension('report.pdf'), 'PDF')
   assert.equal(getFileExtension('README'), 'FILE')
 
-  assert.deepEqual(normalizeRunStatus('RUNNING'), { key: 'running', tone: 'primary', isRunning: true })
+  assert.deepEqual(normalizeRunStatus('RUNNING'), {
+    key: 'running',
+    tone: 'primary',
+    isRunning: true,
+  })
   assert.deepEqual(normalizeRunStatus('DONE'), { key: 'done', tone: 'success', isRunning: false })
   assert.deepEqual(normalizeRunStatus('FAIL'), { key: 'fail', tone: 'danger', isRunning: false })
-  assert.deepEqual(normalizeRunStatus('UNSTART'), { key: 'unstart', tone: 'info', isRunning: false })
+  assert.deepEqual(normalizeRunStatus('UNSTART'), {
+    key: 'unstart',
+    tone: 'info',
+    isRunning: false,
+  })
 
   assert.equal(
-    extractErrorMessage({ response: { data: { detail: { message: '无权访问该私有知识库' } } } }, 'fallback'),
+    extractErrorMessage(
+      { response: { data: { detail: { message: '无权访问该私有知识库' } } } },
+      'fallback'
+    ),
     '无权访问该私有知识库'
   )
   assert.equal(extractErrorMessage({ message: 'Network Error' }, 'fallback'), 'Network Error')

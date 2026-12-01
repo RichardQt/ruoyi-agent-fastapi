@@ -15,7 +15,9 @@
 
       <div class="kb-retrieval__controls">
         <div class="kb-control-item is-wide">
-          <label class="kb-control-label">{{ t('plugin.ai:knowledgeBase.retrievalTargetKbs') }}</label>
+          <label class="kb-control-label">{{
+            t('plugin.ai:knowledgeBase.retrievalTargetKbs')
+          }}</label>
           <el-select
             v-model="targetDatasetIds"
             multiple
@@ -126,16 +128,24 @@
         >
           <Search />
         </el-icon>
-        <p class="kb-retrieval__empty-title">{{ t('plugin.ai:knowledgeBase.retrievalReadyTitle') }}</p>
-        <p class="kb-retrieval__empty-desc">{{ t('plugin.ai:knowledgeBase.retrievalReadyDesc') }}</p>
+        <p class="kb-retrieval__empty-title">
+          {{ t('plugin.ai:knowledgeBase.retrievalReadyTitle') }}
+        </p>
+        <p class="kb-retrieval__empty-desc">
+          {{ t('plugin.ai:knowledgeBase.retrievalReadyDesc') }}
+        </p>
       </div>
 
       <div
         v-else-if="results.length === 0"
         class="kb-retrieval__empty"
       >
-        <p class="kb-retrieval__empty-title">{{ t('plugin.ai:knowledgeBase.retrievalNoHitsTitle') }}</p>
-        <p class="kb-retrieval__empty-desc">{{ t('plugin.ai:knowledgeBase.retrievalNoHitsDesc') }}</p>
+        <p class="kb-retrieval__empty-title">
+          {{ t('plugin.ai:knowledgeBase.retrievalNoHitsTitle') }}
+        </p>
+        <p class="kb-retrieval__empty-desc">
+          {{ t('plugin.ai:knowledgeBase.retrievalNoHitsDesc') }}
+        </p>
       </div>
 
       <template v-else>
@@ -191,19 +201,22 @@
                   v-if="item.similarity !== null && item.similarity !== undefined"
                   class="kb-score-chip is-primary"
                 >
-                  {{ t('plugin.ai:knowledgeBase.scoreSimilarity') }} {{ formatScore(item.similarity) }}
+                  {{ t('plugin.ai:knowledgeBase.scoreSimilarity') }}
+                  {{ formatScore(item.similarity) }}
                 </span>
                 <span
                   v-if="item.vectorSimilarity !== null && item.vectorSimilarity !== undefined"
                   class="kb-score-chip"
                 >
-                  {{ t('plugin.ai:knowledgeBase.scoreVector') }} {{ formatScore(item.vectorSimilarity) }}
+                  {{ t('plugin.ai:knowledgeBase.scoreVector') }}
+                  {{ formatScore(item.vectorSimilarity) }}
                 </span>
                 <span
                   v-if="item.termSimilarity !== null && item.termSimilarity !== undefined"
                   class="kb-score-chip"
                 >
-                  {{ t('plugin.ai:knowledgeBase.scoreTerm') }} {{ formatScore(item.termSimilarity) }}
+                  {{ t('plugin.ai:knowledgeBase.scoreTerm') }}
+                  {{ formatScore(item.termSimilarity) }}
                 </span>
                 <el-button
                   link

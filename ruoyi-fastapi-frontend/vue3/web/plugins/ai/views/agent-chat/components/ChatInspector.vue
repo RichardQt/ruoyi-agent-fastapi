@@ -585,7 +585,6 @@
           </div>
         </template>
       </template>
-
     </div>
   </aside>
 </template>

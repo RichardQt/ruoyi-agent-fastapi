@@ -197,7 +197,8 @@ async function readStreamErrorMessage(response) {
     if (typeof payload === 'string' && payload.trim()) return payload.trim()
     if (typeof payload?.msg === 'string' && payload.msg.trim()) return payload.msg.trim()
     if (typeof payload?.detail === 'string' && payload.detail.trim()) return payload.detail.trim()
-    if (payload?.detail && typeof payload.detail.message === 'string') return payload.detail.message.trim()
+    if (payload?.detail && typeof payload.detail.message === 'string')
+      return payload.detail.message.trim()
     if (Array.isArray(payload?.detail)) {
       const joined = payload.detail
         .map((item) => item?.msg || '')

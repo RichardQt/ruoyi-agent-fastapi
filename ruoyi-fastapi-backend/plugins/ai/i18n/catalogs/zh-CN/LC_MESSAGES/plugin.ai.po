@@ -14,6 +14,12 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.17.0\n"
 
+msgid "ai.agent.modelUnsupported"
+msgstr "该模型供应商暂不支持同步为智能体凭证"
+
+msgid "ai.agent.testFailed"
+msgstr "模型连通性测试失败"
+
 msgid "ai.conversation.deleteFailed"
 msgstr "删除会话失败"
 
