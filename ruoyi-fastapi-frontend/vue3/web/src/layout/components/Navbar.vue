@@ -38,28 +38,6 @@
           class="right-menu-item"
         />
 
-        <el-tooltip
-          :content="$t('layout:navbar.source')"
-          effect="dark"
-          placement="bottom"
-        >
-          <ruo-yi-git
-            id="ruoyi-git"
-            class="right-menu-item hover-effect"
-          />
-        </el-tooltip>
-
-        <el-tooltip
-          :content="$t('layout:navbar.docs')"
-          effect="dark"
-          placement="bottom"
-        >
-          <ruo-yi-doc
-            id="ruoyi-doc"
-            class="right-menu-item hover-effect"
-          />
-        </el-tooltip>
-
         <screenfull
           id="screenfull"
           class="right-menu-item hover-effect"
@@ -92,17 +70,6 @@
         >
           <size-select
             id="size-select"
-            class="right-menu-item hover-effect"
-          />
-        </el-tooltip>
-
-        <el-tooltip
-          :content="$t('layout:navbar.notices')"
-          effect="dark"
-          placement="bottom"
-        >
-          <header-notice
-            id="header-notice"
             class="right-menu-item hover-effect"
           />
         </el-tooltip>
@@ -158,13 +125,10 @@ import Hamburger from '@/components/Hamburger'
 import Screenfull from '@/components/Screenfull'
 import SizeSelect from '@/components/SizeSelect'
 import HeaderSearch from '@/components/HeaderSearch'
-import RuoYiGit from '@/components/RuoYi/Git'
-import RuoYiDoc from '@/components/RuoYi/Doc'
 import useAppStore from '@/store/modules/app'
 import useUserStore from '@/store/modules/user'
 import useLockStore from '@/store/modules/lock'
 import useSettingsStore from '@/store/modules/settings'
-import HeaderNotice from './HeaderNotice'
 
 const route = useRoute()
 const router = useRouter()
