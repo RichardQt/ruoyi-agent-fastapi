@@ -132,11 +132,16 @@ export function deleteDocuments(datasetId, ids) {
   })
 }
 
-export function startParseDocuments(datasetId, documentIds) {
+export function startParseDocuments(datasetId, documentIds, options = {}) {
+  const { extractKg = true, kgMode = 'discovery' } = options
   return request({
     url: '/ai/knowledge/datasets/' + encodeURIComponent(datasetId) + '/parse',
     method: 'post',
-    data: { documentIds },
+    data: {
+      documentIds,
+      extractKg,
+      kgMode,
+    },
     timeout: 30000,
     headers: {
       repeatSubmit: false,
@@ -176,6 +181,55 @@ export function retrieveKnowledge(data) {
     headers: {
       repeatSubmit: false,
     },
+  })
+}
+
+// ----------------------------------------------------------------------
+// Knowledge Graph (Extraction Status, Parent Graph, Subgraph, Neighbors)
+// ----------------------------------------------------------------------
+
+export function getDocumentKgraphStatus(datasetId, documentId) {
+  return request({
+    url:
+      '/ai/knowledge/datasets/' +
+      encodeURIComponent(datasetId) +
+      '/documents/' +
+      encodeURIComponent(documentId) +
+      '/kgraph/status',
+    method: 'get',
+    timeout: 20000,
+  })
+}
+
+export function getKnowledgeGraph(datasetId, params = {}) {
+  return request({
+    url: '/ai/knowledge/datasets/' + encodeURIComponent(datasetId) + '/kgraph/graph',
+    method: 'get',
+    params,
+    timeout: 45000,
+  })
+}
+
+export function getDocumentSubgraph(datasetId, documentId, params = {}) {
+  return request({
+    url:
+      '/ai/knowledge/datasets/' +
+      encodeURIComponent(datasetId) +
+      '/kgraph/documents/' +
+      encodeURIComponent(documentId) +
+      '/subgraph',
+    method: 'get',
+    params,
+    timeout: 45000,
+  })
+}
+
+export function getKnowledgeGraphNeighbors(datasetId, params = {}) {
+  return request({
+    url: '/ai/knowledge/datasets/' + encodeURIComponent(datasetId) + '/kgraph/neighbors',
+    method: 'get',
+    params,
+    timeout: 45000,
   })
 }
 

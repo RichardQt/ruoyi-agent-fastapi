@@ -112,6 +112,13 @@
 
             <div class="kb-main__header-actions">
               <el-button
+                size="small"
+                @click="openDatasetGraph"
+              >
+                <el-icon><Share /></el-icon>
+                <span>{{ t('plugin.ai:knowledgeGraph.title') }}</span>
+              </el-button>
+              <el-button
                 v-if="activeDataset.canManage"
                 size="small"
                 @click="activeTab = 'settings'"
@@ -250,6 +257,7 @@
             @stop-parse="handleStopParse"
             @delete="handleDeleteDocuments"
             @inspect-chunks="(doc) => openDocDrawer(doc, 'chunks')"
+            @inspect-graph="openDocGraph"
             @inspect-detail="(doc) => openDocDrawer(doc, 'detail')"
           />
 
@@ -388,11 +396,18 @@
       :document="inspectedDocument"
       :initial-tab="chunksDrawerTab"
     />
+
+    <DocumentGraphDialog
+      v-model="graphDialogOpen"
+      :dataset-id="activeDataset?.id || ''"
+      :document="graphDocument"
+    />
   </div>
 </template>
 
 <script setup>
 import { computed, onActivated, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import {
   Close,
   Collection,
@@ -403,6 +418,7 @@ import {
   Refresh,
   Search,
   Setting,
+  Share,
   Unlock,
   View,
   WarningFilled,
@@ -430,6 +446,7 @@ import DatasetFormDialog from './components/DatasetFormDialog.vue'
 import DocumentPanel from './components/DocumentPanel.vue'
 import DocumentUploadDialog from './components/DocumentUploadDialog.vue'
 import DocumentChunksDrawer from './components/DocumentChunksDrawer.vue'
+import DocumentGraphDialog from './components/DocumentGraphDialog.vue'
 import RetrievalPanel from './components/RetrievalPanel.vue'
 import DatasetSettingsPanel from './components/DatasetSettingsPanel.vue'
 import './theme.css'
@@ -437,6 +454,7 @@ import './theme.css'
 defineOptions({ name: 'KnowledgeBase' })
 
 const { t } = useI18n()
+const router = useRouter()
 const userStore = useUserStore()
 
 const rootRef = ref(null)
@@ -499,6 +517,8 @@ const savingSettings = ref(false)
 const chunksDrawerOpen = ref(false)
 const chunksDrawerTab = ref('chunks')
 const inspectedDocument = ref(null)
+const graphDialogOpen = ref(false)
+const graphDocument = ref(null)
 
 let searchDebounceTimer = null
 let pollTimer = null
@@ -873,6 +893,19 @@ function openDocDrawer(doc, tab) {
   inspectedDocument.value = doc
   chunksDrawerTab.value = tab
   chunksDrawerOpen.value = true
+}
+
+function openDocGraph(doc) {
+  graphDocument.value = doc
+  graphDialogOpen.value = true
+}
+
+function openDatasetGraph() {
+  if (!activeDataset.value?.id) return
+  router.push({
+    path: '/knowledge/graph',
+    query: { datasetId: activeDataset.value.id },
+  })
 }
 
 async function refreshActive() {

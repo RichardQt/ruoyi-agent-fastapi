@@ -252,7 +252,7 @@
 
         <el-table-column
           :label="t('plugin.ai:actions')"
-          :width="dataset.canManage ? 228 : 136"
+          :width="dataset.canManage ? 276 : 180"
           fixed="right"
         >
           <template #default="{ row }">
@@ -264,6 +264,14 @@
                 @click="$emit('inspect-chunks', row)"
               >
                 {{ t('plugin.ai:knowledgeBase.actionChunks') }}
+              </el-button>
+              <el-button
+                link
+                type="primary"
+                size="small"
+                @click="$emit('inspect-graph', row)"
+              >
+                {{ t('plugin.ai:knowledgeBase.actionGraph') }}
               </el-button>
               <el-button
                 link
@@ -372,6 +380,7 @@ defineEmits([
   'stop-parse',
   'delete',
   'inspect-chunks',
+  'inspect-graph',
   'inspect-detail',
 ])
 

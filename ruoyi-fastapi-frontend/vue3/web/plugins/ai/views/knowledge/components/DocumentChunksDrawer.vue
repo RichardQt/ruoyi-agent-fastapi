@@ -208,6 +208,42 @@
             <el-descriptions-item :label="t('plugin.ai:knowledgeBase.colUpdatedAt')">
               <span class="kb-tabular">{{ formatDateTime(detailDoc.updateDate) }}</span>
             </el-descriptions-item>
+            <el-descriptions-item
+              v-if="kgraphStatusData"
+              :label="t('plugin.ai:knowledgeGraph.extractionStatusLabel')"
+              :span="2"
+            >
+              <div class="kb-kgraph-status-row">
+                <el-tag
+                  size="small"
+                  :type="normalizeKgraphStatus(kgraphStatusData.kgraphStatus).tone"
+                  effect="light"
+                >
+                  {{
+                    t(
+                      'plugin.ai:knowledgeGraph.status.' +
+                        normalizeKgraphStatus(kgraphStatusData.kgraphStatus).key
+                    )
+                  }}
+                </el-tag>
+                <span
+                  v-if="kgraphStatusData.updatedAt"
+                  class="kb-tabular kb-kgraph-status-time"
+                >
+                  {{
+                    t('plugin.ai:knowledgeGraph.extractionUpdatedAt', {
+                      time: formatDateTime(kgraphStatusData.updatedAt),
+                    })
+                  }}
+                </span>
+                <span
+                  v-if="kgraphStatusData.kgraphError"
+                  class="kb-kgraph-status-err"
+                >
+                  {{ kgraphStatusData.kgraphError }}
+                </span>
+              </div>
+            </el-descriptions-item>
           </el-descriptions>
 
           <div class="kb-detail-section">
@@ -239,7 +275,7 @@ import { computed, ref, watch } from 'vue'
 import { CopyDocument, Refresh, Search } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { useI18n } from '../../../i18n'
-import { getDocument, listDocumentChunks } from '../../../api/knowledge'
+import { getDocument, getDocumentKgraphStatus, listDocumentChunks } from '../../../api/knowledge'
 import {
   extractErrorMessage,
   formatBytes,
@@ -249,6 +285,7 @@ import {
   formatPercent,
   normalizeRunStatus,
 } from '../../../utils/knowledge/format'
+import { normalizeKgraphStatus } from '../../../utils/knowledge/graph'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -269,6 +306,7 @@ const page = ref(1)
 const pageSize = ref(20)
 const localFilter = ref('')
 const detailDoc = ref(null)
+const kgraphStatusData = ref(null)
 
 const filteredChunks = computed(() => {
   const q = localFilter.value.trim().toLowerCase()
@@ -288,8 +326,10 @@ watch(
     page.value = 1
     localFilter.value = ''
     detailDoc.value = props.document
+    kgraphStatusData.value = null
     fetchChunks()
     fetchDetail()
+    fetchKgraphStatus()
   }
 )
 
@@ -325,6 +365,18 @@ async function fetchDetail() {
     // keep list snapshot as fallback
   } finally {
     loadingDetail.value = false
+  }
+}
+
+async function fetchKgraphStatus() {
+  if (!props.datasetId || !props.document?.id) return
+  try {
+    const res = await getDocumentKgraphStatus(props.datasetId, props.document.id)
+    if (res?.data) {
+      kgraphStatusData.value = res.data
+    }
+  } catch {
+    kgraphStatusData.value = null
   }
 }
 
@@ -535,5 +587,23 @@ async function copyText(text) {
 .kb-mono {
   font-family: var(--kb-mono);
   font-size: 12px;
+}
+
+.kb-kgraph-status-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.kb-kgraph-status-time {
+  font-size: 12px;
+  color: var(--kb-muted);
+}
+
+.kb-kgraph-status-err {
+  font-size: 12px;
+  color: var(--kb-danger);
+  word-break: break-word;
 }
 </style>

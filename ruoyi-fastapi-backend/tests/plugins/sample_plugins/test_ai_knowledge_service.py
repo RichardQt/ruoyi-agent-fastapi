@@ -33,6 +33,10 @@ from plugins.ai.service.ai_knowledge_service import (
 DATASET_PATH_DEPTH = 4
 USER_A_ID = 10
 USER_B_ID = 20
+EXPECTED_GRAPH_NODE_COUNT = 2
+EXPECTED_ALICE_VALUE = 50.0
+EXPECTED_MAX_SYMBOL_SIZE = 60.0
+EXPECTED_NEIGHBOR_HOPS = 2
 
 
 def _make_user(
@@ -508,5 +512,233 @@ async def test_list_embedding_models_reads_only_enabled_embedding_rows() -> None
             assert rows[0]['embeddingValue'] == 'BAAI/bge-large-zh-v1.5@SILICONFLOW'
             assert rows[1]['embeddingValue'] == 'BAAI/bge-m3@SILICONFLOW'
             assert all('apiKey' not in r and 'api_key' not in r for r in rows)
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_kgraph_service_endpoints_and_validation(monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: PLR0915
+    """验证文档解析图谱参数、抽取状态、父图、文档子图、节点邻居的参数校验、权限与数据规范化。"""
+    engine = create_async_engine('sqlite+aiosqlite:///:memory:')
+    session_maker = async_sessionmaker(bind=engine, expire_on_commit=False)
+    captured: list[tuple[str, str, dict[str, str], dict[str, Any] | None]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        """
+        模拟上游知识图谱相关接口响应并记录请求详情。
+
+        :param request: 收到的 HTTP 请求
+        :return: 按路径构造的模拟响应
+        """
+        body: dict[str, Any] | None = None
+        if request.content and 'application/json' in request.headers.get('content-type', ''):
+            body = json.loads(request.content.decode('utf-8'))
+        params = dict(request.url.params)
+        captured.append((request.method, request.url.path, params, body))
+
+        if request.url.path == '/api/kb/datasets/ds-pub/parse' and request.method == 'POST':
+            return httpx.Response(200, json={'code': 0, 'message': 'ok', 'data': {}})
+        if request.url.path == '/api/kb/datasets/ds-pub/documents/doc-1/kgraph/status':
+            return httpx.Response(
+                200,
+                json={
+                    'code': 0,
+                    'data': {
+                        'document_id': 'doc-1',
+                        'kgraph_status': 'SUCCESS',
+                        'kgraph_error': None,
+                        'updated_at': '2026-12-02 11:30:00',
+                    },
+                },
+            )
+        if request.url.path == '/api/kb/datasets/ds-pub/kgraph/graph':
+            return httpx.Response(
+                200,
+                json={
+                    'code': 0,
+                    'data': {
+                        'dataset_id': 'ds-pub',
+                        'nodes': [
+                            {
+                                'id': 'StarTech',
+                                'name': 'StarTech',
+                                'category': 'organization',
+                                'type': 'entity',
+                                'value': 12.5,
+                                'symbolSize': 45,
+                                'description': '科技公司',
+                                'detail': {'entity_type': 'organization', 'pagerank': 0.125},
+                            },
+                            {
+                                'id': 'Alice',
+                                'name': 'Alice',
+                                'category': 'person',
+                                'detail': {'entity_type': 'person', 'pagerank': 0.5},
+                            },
+                        ],
+                        'links': [
+                            {'source': 'Alice', 'target': 'StarTech', 'value': 'founded_by', 'description': ''},
+                            {'source': 'Ghost', 'target': 'StarTech', 'value': 'dangling', 'description': ''},
+                        ],
+                        'summary': {'entity_count': 2, 'relation_count': 1},
+                    },
+                },
+            )
+        if request.url.path == '/api/kb/datasets/ds-pub/kgraph/documents/doc-1/subgraph':
+            return httpx.Response(
+                200,
+                json={
+                    'code': 0,
+                    'data': {
+                        'dataset_id': 'ds-pub',
+                        'document_id': 'doc-1',
+                        'nodes': [],
+                        'links': [],
+                        'summary': {'entity_count': 0, 'relation_count': 0},
+                    },
+                },
+            )
+        if request.url.path == '/api/kb/datasets/ds-pub/kgraph/neighbors':
+            return httpx.Response(
+                200,
+                json={
+                    'code': 0,
+                    'data': {
+                        'dataset_id': 'ds-pub',
+                        'vid': 'StarTech',
+                        'hops': 2,
+                        'nodes': [
+                            {
+                                'id': 'StarTech',
+                                'name': 'StarTech',
+                                'category': 'organization',
+                                'type': 'entity',
+                                'value': 12.5,
+                                'symbolSize': 45,
+                                'description': '',
+                                'detail': {'entity_type': 'organization', 'pagerank': 0.125, 'hop': 0},
+                            },
+                            {
+                                'id': 'Alice',
+                                'name': 'Alice',
+                                'category': 'person',
+                                'type': 'entity',
+                                'value': 8.0,
+                                'symbolSize': 36,
+                                'description': '创始人',
+                                'detail': {'entity_type': 'person', 'pagerank': 0.08, 'hop': 1},
+                            },
+                        ],
+                        'links': [
+                            {'source': 'Alice', 'target': 'StarTech', 'value': 'founded_by', 'description': ''},
+                        ],
+                        'summary': {'entity_count': 2, 'relation_count': 1},
+                    },
+                },
+            )
+        return httpx.Response(404, json={'detail': f'unhandled {request.url.path}'})
+
+    mock_client = AiKnowledgeClient(
+        settings=KbServiceSettings(base_url='https://kb.test'),
+        transport=httpx.MockTransport(handler),
+    )
+    monkeypatch.setattr(AiKnowledgeService, 'client', mock_client)
+
+    owner = _make_user(USER_A_ID, 'alice', '普通用户A')
+    viewer = _make_user(USER_B_ID, 'bob', '普通用户B', perms=['ai:knowledge:graph'])
+
+    try:
+        async with engine.begin() as conn:
+            await conn.run_sync(
+                Base.metadata.create_all,
+                tables=[SysUser.get_table(), AiKnowledgeDatasetMeta.get_table()],
+            )
+
+        async with session_maker() as db:
+            db.add_all(
+                [
+                    SysUser(user_id=USER_A_ID, user_name='alice', nick_name='普通用户A'),
+                    SysUser(user_id=USER_B_ID, user_name='bob', nick_name='普通用户B'),
+                ]
+            )
+            await AiKnowledgeDao.upsert_meta(
+                db,
+                'ds-pub',
+                owner_user_id=USER_A_ID,
+                owner_user_name='普通用户A',
+                owner_is_admin='0',
+                visibility='public',
+            )
+            await AiKnowledgeDao.upsert_meta(
+                db,
+                'ds-priv',
+                owner_user_id=USER_A_ID,
+                owner_user_name='普通用户A',
+                owner_is_admin='0',
+                visibility='private',
+            )
+            await db.commit()
+
+            # 1. start_parse 默认传递 extract_kg=True 与 kg_mode='discovery'
+            parsed = await AiKnowledgeService.start_parse(db, owner, 'ds-pub', ['doc-1'])
+            assert parsed['extractKg'] is True
+            assert parsed['kgMode'] == 'discovery'
+            assert captured[-1][3] == {
+                'document_ids': ['doc-1'],
+                'extract_kg': True,
+                'kg_mode': 'discovery',
+            }
+
+            # 2. start_parse 非法 kg_mode 被拦截
+            with pytest.raises(HTTPException) as bad_mode:
+                await AiKnowledgeService.start_parse(db, owner, 'ds-pub', ['doc-1'], kg_mode='invalid')
+            assert bad_mode.value.status_code == HTTPStatus.BAD_REQUEST
+
+            # 3. 抽取状态查询与私有库权限拦截
+            status_data = await AiKnowledgeService.get_document_kgraph_status(db, viewer, 'ds-pub', 'doc-1')
+            assert status_data['kgraphStatus'] == 'SUCCESS'
+            assert status_data['kgraphError'] is None
+            with pytest.raises(HTTPException) as priv_err:
+                await AiKnowledgeService.get_document_kgraph_status(db, viewer, 'ds-priv', 'doc-1')
+            assert priv_err.value.status_code == HTTPStatus.FORBIDDEN
+
+            # 4. 父图：校验 top_k 范围、过滤悬空边、补齐派生字段
+            graph = await AiKnowledgeService.get_kgraph_graph(db, viewer, 'ds-pub', top_k=300)
+            assert captured[-1][2] == {'top_k': '300'}
+            assert len(graph['nodes']) == EXPECTED_GRAPH_NODE_COUNT
+            assert len(graph['links']) == 1  # Ghost -> StarTech 悬空边已被过滤
+            alice_node = next(n for n in graph['nodes'] if n['id'] == 'Alice')
+            assert alice_node['value'] == EXPECTED_ALICE_VALUE
+            assert alice_node['symbolSize'] == EXPECTED_MAX_SYMBOL_SIZE  # clamp(20 + 50*2, 20, 60)
+
+            with pytest.raises(HTTPException) as bad_topk:
+                await AiKnowledgeService.get_kgraph_graph(db, viewer, 'ds-pub', top_k=2001)
+            assert bad_topk.value.status_code == HTTPStatus.BAD_REQUEST
+
+            # 5. 文档子图：未抽取完成时返回空图不报错
+            subgraph = await AiKnowledgeService.get_document_kgraph_subgraph(db, viewer, 'ds-pub', 'doc-1', top_k=150)
+            assert captured[-1][2] == {'top_k': '150'}
+            assert subgraph['documentId'] == 'doc-1'
+            assert subgraph['nodes'] == []
+            assert subgraph['links'] == []
+
+            # 6. 节点邻居：hops 转发为上游 top_k，且校验独立范围 1-10
+            neighbors = await AiKnowledgeService.get_kgraph_neighbors(
+                db,
+                viewer,
+                'ds-pub',
+                vid='StarTech',
+                entity_type='organization',
+                hops=EXPECTED_NEIGHBOR_HOPS,
+            )
+            assert captured[-1][2] == {'vid': 'StarTech', 'entity_type': 'organization', 'top_k': '2'}
+            assert neighbors['vid'] == 'StarTech'
+            assert neighbors['hops'] == EXPECTED_NEIGHBOR_HOPS
+            assert neighbors['nodes'][0]['detail']['hop'] == 0
+            assert neighbors['nodes'][1]['detail']['hop'] == 1
+
+            with pytest.raises(HTTPException) as bad_hops:
+                await AiKnowledgeService.get_kgraph_neighbors(db, viewer, 'ds-pub', vid='StarTech', hops=11)
+            assert bad_hops.value.status_code == HTTPStatus.BAD_REQUEST
     finally:
         await engine.dispose()

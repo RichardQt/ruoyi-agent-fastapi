@@ -17,6 +17,13 @@ from plugins.ai.service.ai_knowledge_client import AiKnowledgeClient, ai_knowled
 MAX_UPLOAD_BYTES = 100 * 1024 * 1024  # 单个文档最大 100 MB
 DEFAULT_LEGACY_OWNER_ID = 1
 DEFAULT_LEGACY_OWNER_NAME = 'admin'
+KGRAPH_MIN_TOP_K = 1
+KGRAPH_MAX_TOP_K = 2000
+KGRAPH_MIN_HOPS = 1
+KGRAPH_MAX_HOPS = 10
+KGRAPH_MIN_SYMBOL_SIZE = 20.0
+KGRAPH_MAX_SYMBOL_SIZE = 60.0
+KGRAPH_VALID_MODES = frozenset({'discovery', 'flexible', 'strict'})
 
 _RAGFLOW_PROVIDER_MAP: dict[str, str] = {
     'siliconflow': 'SILICONFLOW',
@@ -925,27 +932,44 @@ class AiKnowledgeService:
         current_user: CurrentUserModel,
         dataset_id: str,
         document_ids: list[str],
+        *,
+        extract_kg: bool = True,
+        kg_mode: str = 'discovery',
     ) -> dict[str, Any]:
         """
-        启动指定文档的解析任务。
+        启动指定文档的解析任务，默认解析完成后同步抽取知识图谱。
 
         :param db: 数据库会话
         :param current_user: 当前登录用户信息
         :param dataset_id: 知识库标识
         :param document_ids: 待解析的文档标识列表
+        :param extract_kg: 解析完成后是否同步抽取知识图谱
+        :param kg_mode: 知识图谱抽取模式，可选 discovery、flexible、strict
         :return: 解析任务标识与上游响应
-        :raises HTTPException: 未选择文档时抛出 400
+        :raises HTTPException: 未选择文档或图谱抽取模式非法时抛出 400
         """
         await cls._require_dataset_access(db, current_user, dataset_id, require_manage=True)
         clean_ids = [str(item).strip() for item in document_ids if str(item).strip()]
         if not clean_ids:
             raise HTTPException(status_code=400, detail='请选择要解析的文档')
+        mode = str(kg_mode or 'discovery').strip().lower()
+        if mode not in KGRAPH_VALID_MODES:
+            raise HTTPException(status_code=400, detail='不支持的知识图谱抽取模式，可选 discovery / flexible / strict')
         result = await cls.client.request(
             'POST',
             f'/api/kb/datasets/{dataset_id}/parse',
-            json={'document_ids': clean_ids},
+            json={
+                'document_ids': clean_ids,
+                'extract_kg': bool(extract_kg),
+                'kg_mode': mode,
+            },
         )
-        return {'documentIds': clean_ids, 'result': result}
+        return {
+            'documentIds': clean_ids,
+            'extractKg': bool(extract_kg),
+            'kgMode': mode,
+            'result': result,
+        }
 
     @classmethod
     async def stop_parse(
@@ -1078,3 +1102,284 @@ class AiKnowledgeService:
             'docAggs': doc_aggs,
             'total': total,
         }
+
+    # ------------------------------------------------------------------
+    # 知识图谱（抽取状态、父图、文档子图、节点邻居）
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _serialize_kgraph_node(raw: dict[str, Any]) -> dict[str, Any] | None:
+        """
+        将上游知识图谱节点数据规范化为前端渲染结构，缺失派生值时按协议规则补齐。
+
+        :param raw: 上游返回的节点原始数据
+        :return: 规范化后的节点字典，缺少有效节点标识时返回 None
+        """
+        node_id = str(raw.get('id') or raw.get('name') or '').strip()
+        if not node_id:
+            return None
+        name = str(raw.get('name') or node_id).strip()
+        detail_candidate = raw.get('detail')
+        raw_detail: dict[str, Any] = detail_candidate if isinstance(detail_candidate, dict) else {}
+        entity_type = str(raw_detail.get('entity_type') or raw.get('category') or 'unknown').strip() or 'unknown'
+        category = str(raw.get('category') or entity_type).strip() or 'unknown'
+
+        raw_pagerank = raw_detail.get('pagerank')
+        try:
+            pagerank = float(raw_pagerank) if raw_pagerank is not None else 0.0
+        except (TypeError, ValueError):
+            pagerank = 0.0
+
+        raw_value = raw.get('value')
+        try:
+            value = round(float(raw_value), 2) if raw_value is not None else round(pagerank * 100.0, 2)
+        except (TypeError, ValueError):
+            value = round(pagerank * 100.0, 2)
+
+        raw_symbol_size = raw.get('symbolSize')
+        try:
+            symbol_size = float(raw_symbol_size) if raw_symbol_size is not None else 20.0 + value * 2.0
+        except (TypeError, ValueError):
+            symbol_size = 20.0 + value * 2.0
+        symbol_size = round(min(KGRAPH_MAX_SYMBOL_SIZE, max(KGRAPH_MIN_SYMBOL_SIZE, symbol_size)), 2)
+
+        detail: dict[str, Any] = {
+            'entityType': entity_type,
+            'pagerank': pagerank,
+        }
+        raw_hop = raw_detail.get('hop')
+        if raw_hop is not None:
+            try:
+                detail['hop'] = int(raw_hop)
+            except (TypeError, ValueError):
+                pass
+
+        return {
+            'id': node_id,
+            'name': name,
+            'category': category,
+            'type': str(raw.get('type') or 'entity'),
+            'value': value,
+            'symbolSize': symbol_size,
+            'description': str(raw.get('description') or ''),
+            'detail': detail,
+        }
+
+    @classmethod
+    def _serialize_kgraph_payload(
+        cls,
+        payload: Any,
+        *,
+        dataset_id: str,
+        document_id: str | None = None,
+        vid: str | None = None,
+        hops: int | None = None,
+    ) -> dict[str, Any]:
+        """
+        将上游知识图谱载荷规范化并保证所有边的端点均存在于节点集合中。
+
+        :param payload: 上游返回的图谱响应数据
+        :param dataset_id: 知识库标识
+        :param document_id: 可选的文档标识（子图场景）
+        :param vid: 可选的起始节点标识（邻居场景）
+        :param hops: 可选的查询跳数（邻居场景）
+        :return: 规范化后的图谱数据字典
+        """
+        data: dict[str, Any] = payload if isinstance(payload, dict) else {}
+        nodes_candidate = data.get('nodes')
+        links_candidate = data.get('links')
+        raw_nodes: list[Any] = nodes_candidate if isinstance(nodes_candidate, list) else []
+        raw_links: list[Any] = links_candidate if isinstance(links_candidate, list) else []
+
+        nodes: list[dict[str, Any]] = []
+        seen_node_ids: set[str] = set()
+        for item in raw_nodes:
+            if not isinstance(item, dict):
+                continue
+            node = cls._serialize_kgraph_node(item)
+            if node and node['id'] not in seen_node_ids:
+                seen_node_ids.add(node['id'])
+                nodes.append(node)
+
+        links: list[dict[str, Any]] = []
+        for item in raw_links:
+            if not isinstance(item, dict):
+                continue
+            source = str(item.get('source') or '').strip()
+            target = str(item.get('target') or '').strip()
+            if not source or not target or source not in seen_node_ids or target not in seen_node_ids:
+                continue
+            links.append(
+                {
+                    'source': source,
+                    'target': target,
+                    'value': str(item.get('value') or ''),
+                    'description': str(item.get('description') or ''),
+                }
+            )
+
+        summary_candidate = data.get('summary')
+        raw_summary: dict[str, Any] = summary_candidate if isinstance(summary_candidate, dict) else {}
+        entity_count = int(raw_summary.get('entity_count', len(nodes))) if raw_summary else len(nodes)
+        relation_count = int(raw_summary.get('relation_count', len(links))) if raw_summary else len(links)
+        if len(nodes) != entity_count and not raw_summary:
+            entity_count = len(nodes)
+        if len(links) != relation_count and not raw_summary:
+            relation_count = len(links)
+
+        result: dict[str, Any] = {
+            'datasetId': str(data.get('dataset_id') or dataset_id),
+            'nodes': nodes,
+            'links': links,
+            'summary': {
+                'entityCount': entity_count,
+                'relationCount': relation_count,
+            },
+        }
+        if document_id is not None or data.get('document_id'):
+            result['documentId'] = str(data.get('document_id') or document_id or '')
+        if vid is not None or data.get('vid'):
+            result['vid'] = str(data.get('vid') or vid or '')
+        raw_hops = data.get('hops')
+        if hops is not None or raw_hops is not None:
+            resolved_hops = raw_hops if raw_hops is not None else (hops if hops is not None else 1)
+            result['hops'] = int(resolved_hops)
+        return result
+
+    @classmethod
+    async def get_document_kgraph_status(
+        cls,
+        db: AsyncSession,
+        current_user: CurrentUserModel,
+        dataset_id: str,
+        document_id: str,
+    ) -> dict[str, Any]:
+        """
+        查询指定文档的知识图谱抽取状态。
+
+        :param db: 数据库会话
+        :param current_user: 当前登录用户信息
+        :param dataset_id: 知识库标识
+        :param document_id: 文档标识
+        :return: 规范化后的图谱抽取状态信息
+        """
+        await cls._require_dataset_access(db, current_user, dataset_id, require_manage=False)
+        payload = await cls.client.request(
+            'GET',
+            f'/api/kb/datasets/{dataset_id}/documents/{document_id}/kgraph/status',
+        )
+        data = payload if isinstance(payload, dict) else {}
+        return {
+            'documentId': str(data.get('document_id') or document_id),
+            'kgraphStatus': str(data.get('kgraph_status') or 'NOT_STARTED').upper(),
+            'kgraphError': data.get('kgraph_error'),
+            'updatedAt': str(data.get('updated_at') or ''),
+        }
+
+    @classmethod
+    async def get_kgraph_graph(
+        cls,
+        db: AsyncSession,
+        current_user: CurrentUserModel,
+        dataset_id: str,
+        *,
+        top_k: int = 200,
+    ) -> dict[str, Any]:
+        """
+        获取指定知识库的父图（按 PageRank 返回前 N 个实体及内部边）。
+
+        :param db: 数据库会话
+        :param current_user: 当前登录用户信息
+        :param dataset_id: 知识库标识
+        :param top_k: 返回的实体数量上限，范围 1 到 2000
+        :return: 规范化后的知识库父图数据
+        :raises HTTPException: top_k 超出合法范围时抛出 400
+        """
+        if top_k < KGRAPH_MIN_TOP_K or top_k > KGRAPH_MAX_TOP_K:
+            raise HTTPException(status_code=400, detail='top_k 必须在 1 到 2000 之间')
+        await cls._require_dataset_access(db, current_user, dataset_id, require_manage=False)
+        payload = await cls.client.request(
+            'GET',
+            f'/api/kb/datasets/{dataset_id}/kgraph/graph',
+            params={'top_k': top_k},
+            timeout_seconds=45.0,
+        )
+        return cls._serialize_kgraph_payload(payload, dataset_id=dataset_id)
+
+    @classmethod
+    async def get_document_kgraph_subgraph(
+        cls,
+        db: AsyncSession,
+        current_user: CurrentUserModel,
+        dataset_id: str,
+        document_id: str,
+        *,
+        top_k: int = 200,
+    ) -> dict[str, Any]:
+        """
+        获取指定文档的知识图谱子图。
+
+        :param db: 数据库会话
+        :param current_user: 当前登录用户信息
+        :param dataset_id: 知识库标识
+        :param document_id: 文档标识
+        :param top_k: 返回的实体数量上限，范围 1 到 2000
+        :return: 规范化后的文档子图数据
+        :raises HTTPException: top_k 超出合法范围时抛出 400
+        """
+        if top_k < KGRAPH_MIN_TOP_K or top_k > KGRAPH_MAX_TOP_K:
+            raise HTTPException(status_code=400, detail='top_k 必须在 1 到 2000 之间')
+        await cls._require_dataset_access(db, current_user, dataset_id, require_manage=False)
+        payload = await cls.client.request(
+            'GET',
+            f'/api/kb/datasets/{dataset_id}/kgraph/documents/{document_id}/subgraph',
+            params={'top_k': top_k},
+            timeout_seconds=45.0,
+        )
+        return cls._serialize_kgraph_payload(payload, dataset_id=dataset_id, document_id=document_id)
+
+    @classmethod
+    async def get_kgraph_neighbors(
+        cls,
+        db: AsyncSession,
+        current_user: CurrentUserModel,
+        dataset_id: str,
+        *,
+        vid: str,
+        entity_type: str | None = None,
+        hops: int = 1,
+    ) -> dict[str, Any]:
+        """
+        查询指定节点的 N 跳邻居子图，向外部接口转发为 top_k（跳数）参数。
+
+        :param db: 数据库会话
+        :param current_user: 当前登录用户信息
+        :param dataset_id: 知识库标识
+        :param vid: 起始节点名称（VID）
+        :param entity_type: 可选的起始节点类型过滤条件
+        :param hops: 从起点出发的 BFS 跳数，范围 1 到 10
+        :return: 规范化后的节点邻居图谱数据
+        :raises HTTPException: vid 为空或跳数超出 1 到 10 范围时抛出 400
+        """
+        clean_vid = (vid or '').strip()
+        if not clean_vid:
+            raise HTTPException(status_code=400, detail='节点名（vid）不能为空')
+        if hops < KGRAPH_MIN_HOPS or hops > KGRAPH_MAX_HOPS:
+            raise HTTPException(status_code=400, detail='跳数（hops）必须在 1 到 10 之间')
+        await cls._require_dataset_access(db, current_user, dataset_id, require_manage=False)
+
+        params: dict[str, Any] = {
+            'vid': clean_vid,
+            'top_k': hops,
+        }
+        clean_entity_type = (entity_type or '').strip()
+        if clean_entity_type:
+            params['entity_type'] = clean_entity_type
+
+        payload = await cls.client.request(
+            'GET',
+            f'/api/kb/datasets/{dataset_id}/kgraph/neighbors',
+            params=params,
+            timeout_seconds=45.0,
+        )
+        return cls._serialize_kgraph_payload(payload, dataset_id=dataset_id, vid=clean_vid, hops=hops)

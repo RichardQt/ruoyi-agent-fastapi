@@ -33,7 +33,7 @@ ai_knowledge_controller = APIRouterPro(
     '/health',
     summary='知识库服务健康检查',
     description='检查与配置的知识库服务的连通性',
-    dependencies=[UserInterfaceAuthDependency('ai:knowledge:list')],
+    dependencies=[UserInterfaceAuthDependency(['ai:knowledge:list', 'ai:knowledge:graph'])],
 )
 async def get_knowledge_health() -> Response:
     return ResponseUtil.success(data=await AiKnowledgeService.health())
@@ -61,7 +61,7 @@ async def list_knowledge_embedding_models(
     '/datasets',
     summary='获取当前用户可见的知识库列表',
     description='分页获取当前用户可见的知识库列表及统计信息',
-    dependencies=[UserInterfaceAuthDependency('ai:knowledge:list')],
+    dependencies=[UserInterfaceAuthDependency(['ai:knowledge:list', 'ai:knowledge:graph'])],
 )
 async def list_knowledge_datasets(
     query_db: Annotated[AsyncSession, DBSessionDependency()],
@@ -142,7 +142,7 @@ async def sync_knowledge_datasets(
     '/datasets/{dataset_id}',
     summary='获取知识库详情',
     description='获取指定知识库的详细信息',
-    dependencies=[UserInterfaceAuthDependency('ai:knowledge:list')],
+    dependencies=[UserInterfaceAuthDependency(['ai:knowledge:list', 'ai:knowledge:graph'])],
 )
 async def get_knowledge_dataset_detail(
     dataset_id: Annotated[str, Path(description='知识库ID')],
@@ -178,7 +178,7 @@ async def update_knowledge_dataset(
     '/datasets/{dataset_id}/documents',
     summary='获取知识库文档列表',
     description='分页获取指定知识库中的文档列表',
-    dependencies=[UserInterfaceAuthDependency('ai:knowledge:list')],
+    dependencies=[UserInterfaceAuthDependency(['ai:knowledge:list', 'ai:knowledge:graph'])],
 )
 async def list_knowledge_documents(
     dataset_id: Annotated[str, Path(description='知识库ID')],
@@ -254,8 +254,8 @@ async def get_knowledge_document_detail(
 
 @ai_knowledge_controller.post(
     '/datasets/{dataset_id}/parse',
-    summary='启动文档解析',
-    description='启动指定知识库中指定文档的解析任务',
+    summary='启动文档解析并抽取图谱',
+    description='启动指定知识库中指定文档的解析任务，默认在解析完成后同步抽取知识图谱',
     dependencies=[UserInterfaceAuthDependency('ai:knowledge:list')],
 )
 async def start_knowledge_document_parse(
@@ -264,7 +264,14 @@ async def start_knowledge_document_parse(
     query_db: Annotated[AsyncSession, DBSessionDependency()],
     current_user: Annotated[CurrentUserModel, CurrentUserDependency()],
 ) -> Response:
-    data = await AiKnowledgeService.start_parse(query_db, current_user, dataset_id, body.document_ids)
+    data = await AiKnowledgeService.start_parse(
+        query_db,
+        current_user,
+        dataset_id,
+        body.document_ids,
+        extract_kg=body.extract_kg,
+        kg_mode=body.kg_mode,
+    )
     return ResponseUtil.success(data=data)
 
 
@@ -334,6 +341,91 @@ async def retrieve_knowledge_chunks(
     current_user: Annotated[CurrentUserModel, CurrentUserDependency()],
 ) -> Response:
     data = await AiKnowledgeService.retrieve(query_db, current_user, body)
+    return ResponseUtil.success(data=data)
+
+
+# ----------------------------------------------------------------------
+# 知识图谱（抽取状态、知识库父图、文档子图、节点邻居）
+# ----------------------------------------------------------------------
+
+
+@ai_knowledge_controller.get(
+    '/datasets/{dataset_id}/documents/{document_id}/kgraph/status',
+    summary='查询文档知识图谱抽取状态',
+    description='只读查询指定文档的知识图谱抽取状态（NOT_STARTED/EXTRACTING/SUCCESS/FAILED）',
+    dependencies=[UserInterfaceAuthDependency(['ai:knowledge:list', 'ai:knowledge:graph'])],
+)
+async def get_document_kgraph_status(
+    dataset_id: Annotated[str, Path(description='知识库ID')],
+    document_id: Annotated[str, Path(description='文档ID')],
+    query_db: Annotated[AsyncSession, DBSessionDependency()],
+    current_user: Annotated[CurrentUserModel, CurrentUserDependency()],
+) -> Response:
+    data = await AiKnowledgeService.get_document_kgraph_status(query_db, current_user, dataset_id, document_id)
+    return ResponseUtil.success(data=data)
+
+
+@ai_knowledge_controller.get(
+    '/datasets/{dataset_id}/kgraph/graph',
+    summary='获取知识库父图',
+    description='按 PageRank 返回指定知识库前 topK 个实体及其内部关系边',
+    dependencies=[UserInterfaceAuthDependency(['ai:knowledge:graph', 'ai:knowledge:list'])],
+)
+async def get_knowledge_graph(
+    dataset_id: Annotated[str, Path(description='知识库ID')],
+    query_db: Annotated[AsyncSession, DBSessionDependency()],
+    current_user: Annotated[CurrentUserModel, CurrentUserDependency()],
+    top_k: int = Query(default=200, ge=1, le=2000, alias='topK', description='按 PageRank 返回前 N 个实体（1-2000）'),
+) -> Response:
+    data = await AiKnowledgeService.get_kgraph_graph(query_db, current_user, dataset_id, top_k=top_k)
+    return ResponseUtil.success(data=data)
+
+
+@ai_knowledge_controller.get(
+    '/datasets/{dataset_id}/kgraph/documents/{document_id}/subgraph',
+    summary='获取文档知识图谱子图',
+    description='按 PageRank 返回指定文档产出的前 topK 个实体及其关系边',
+    dependencies=[UserInterfaceAuthDependency(['ai:knowledge:list', 'ai:knowledge:graph'])],
+)
+async def get_document_knowledge_subgraph(
+    dataset_id: Annotated[str, Path(description='知识库ID')],
+    document_id: Annotated[str, Path(description='文档ID')],
+    query_db: Annotated[AsyncSession, DBSessionDependency()],
+    current_user: Annotated[CurrentUserModel, CurrentUserDependency()],
+    top_k: int = Query(default=200, ge=1, le=2000, alias='topK', description='按 PageRank 返回前 N 个实体（1-2000）'),
+) -> Response:
+    data = await AiKnowledgeService.get_document_kgraph_subgraph(
+        query_db,
+        current_user,
+        dataset_id,
+        document_id,
+        top_k=top_k,
+    )
+    return ResponseUtil.success(data=data)
+
+
+@ai_knowledge_controller.get(
+    '/datasets/{dataset_id}/kgraph/neighbors',
+    summary='查询节点 N 跳邻居子图',
+    description='以指定节点名（VID）为起点按跳数（1-10）执行 BFS 查询邻居实体与关系',
+    dependencies=[UserInterfaceAuthDependency(['ai:knowledge:graph', 'ai:knowledge:list'])],
+)
+async def get_knowledge_graph_neighbors(
+    dataset_id: Annotated[str, Path(description='知识库ID')],
+    query_db: Annotated[AsyncSession, DBSessionDependency()],
+    current_user: Annotated[CurrentUserModel, CurrentUserDependency()],
+    vid: str = Query(min_length=1, description='节点名（VID）'),
+    entity_type: str | None = Query(default=None, alias='entityType', description='起始节点类型过滤'),
+    hops: int = Query(default=1, ge=1, le=10, description='跳数（1-10），对应上游 neighbors 接口的 top_k 参数'),
+) -> Response:
+    data = await AiKnowledgeService.get_kgraph_neighbors(
+        query_db,
+        current_user,
+        dataset_id,
+        vid=vid,
+        entity_type=entity_type,
+        hops=hops,
+    )
     return ResponseUtil.success(data=data)
 
 

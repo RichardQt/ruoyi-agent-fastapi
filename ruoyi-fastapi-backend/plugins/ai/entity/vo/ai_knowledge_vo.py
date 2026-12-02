@@ -4,6 +4,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from pydantic.alias_generators import to_camel
 
 VisibilityType = Literal['private', 'public']
+KgModeType = Literal['discovery', 'flexible', 'strict']
 
 
 class AiKnowledgeDatasetCreateModel(BaseModel):
@@ -78,6 +79,8 @@ class AiKnowledgeParseModel(BaseModel):
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
 
     document_ids: list[str] = Field(min_length=1, description='文档ID列表')
+    extract_kg: bool = Field(default=True, description='解析完成后是否同步抽取知识图谱')
+    kg_mode: KgModeType = Field(default='discovery', description='知识图谱抽取模式(discovery/flexible/strict)')
 
 
 class AiKnowledgeRetrievalModel(BaseModel):
