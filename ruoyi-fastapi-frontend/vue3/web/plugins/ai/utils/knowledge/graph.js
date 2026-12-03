@@ -1,6 +1,6 @@
 export const GRAPH_TOP_K_MIN = 1
 export const GRAPH_TOP_K_MAX = 2000
-export const GRAPH_TOP_K_DEFAULT = 200
+export const GRAPH_TOP_K_DEFAULT = 100
 export const GRAPH_TOP_K_PRESETS = [50, 100, 200, 500, 1000]
 
 export const GRAPH_HOPS_MIN = 1
@@ -314,7 +314,7 @@ export function buildEChartsGraphOption(graphData, options = {}) {
   const tooltipBorder = darkMode ? 'rgba(255, 255, 255, 0.14)' : 'rgba(15, 23, 42, 0.12)'
 
   const nodeCount = visibleNodes.length
-  const showNodeLabelsByDefault = nodeCount <= 90
+  const showNodeLabelsByDefault = nodeCount <= 100
 
   const seriesNodes = visibleNodes.map((node) => {
     const color = graphData.categoryColorMap.get(node.category) || CATEGORY_PALETTE[0]

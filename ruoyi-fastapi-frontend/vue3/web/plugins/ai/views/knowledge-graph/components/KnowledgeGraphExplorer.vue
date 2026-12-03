@@ -103,6 +103,7 @@
               controls-position="right"
               class="kg-hops-input"
               @change="handleHopsChange"
+              @keydown.enter="blurOnEnter"
             />
           </div>
         </el-tooltip>
@@ -123,6 +124,7 @@
               controls-position="right"
               class="kg-topk-input"
               @change="handleTopKChange"
+              @keydown.enter="blurOnEnter"
             />
           </div>
         </el-tooltip>
@@ -920,6 +922,11 @@ function handleHopsChange(val) {
   } else {
     renderChart()
   }
+}
+
+function blurOnEnter(event) {
+  if (event?.isComposing) return
+  event?.target?.blur?.()
 }
 
 function handleTopKChange(val) {
