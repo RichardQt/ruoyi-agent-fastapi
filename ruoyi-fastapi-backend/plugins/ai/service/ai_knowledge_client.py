@@ -166,11 +166,27 @@ class AiKnowledgeClient:
             else:
                 message = (response.text or '').strip()[:300] or None
 
-        status_code = 503 if response.status_code >= HTTPStatus.INTERNAL_SERVER_ERROR else response.status_code
+        if response.status_code in (HTTPStatus.NOT_IMPLEMENTED, HTTPStatus.BAD_GATEWAY):
+            status_code = response.status_code
+        elif response.status_code >= HTTPStatus.INTERNAL_SERVER_ERROR:
+            status_code = 503
+        else:
+            status_code = response.status_code
         raise HTTPException(
             status_code=status_code,
             detail=(message or f'知识库服务请求失败（HTTP {response.status_code}）')[:300],
         )
+
+    @classmethod
+    def unwrap_envelope(cls, payload: Any) -> Any:
+        """
+        解包上游统一响应包装，返回其中的业务数据。
+
+        :param payload: 上游响应解析后的负载
+        :raises HTTPException: 包装内的业务错误码非成功时抛出
+        :return: 包装中的业务数据或原始负载
+        """
+        return cls._unwrap_envelope(payload)
 
     @classmethod
     def _unwrap_envelope(cls, payload: Any) -> Any:

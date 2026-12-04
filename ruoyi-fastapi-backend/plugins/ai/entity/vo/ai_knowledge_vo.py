@@ -5,6 +5,21 @@ from pydantic.alias_generators import to_camel
 
 VisibilityType = Literal['private', 'public']
 KgModeType = Literal['discovery', 'flexible', 'strict']
+CHUNK_METHODS: tuple[str, ...] = (
+    'naive',
+    'manual',
+    'qa',
+    'table',
+    'paper',
+    'book',
+    'laws',
+    'presentation',
+    'picture',
+    'one',
+    'knowledge_graph',
+    'email',
+    'tag',
+)
 
 
 class AiKnowledgeDatasetCreateModel(BaseModel):
@@ -81,6 +96,30 @@ class AiKnowledgeParseModel(BaseModel):
     document_ids: list[str] = Field(min_length=1, description='文档ID列表')
     extract_kg: bool = Field(default=True, description='解析完成后是否同步抽取知识图谱')
     kg_mode: KgModeType = Field(default='discovery', description='知识图谱抽取模式(discovery/flexible/strict)')
+
+
+class AiKnowledgeDocumentChunkMethodUpdateModel(BaseModel):
+    """修改单文档切块方法请求参数。"""
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    chunk_method: str = Field(min_length=1, max_length=64, description='切块方法')
+    auto_parse: bool = Field(default=False, description='修改完成后是否立即提交重新解析')
+
+    @field_validator('chunk_method')
+    @classmethod
+    def _strip_chunk_method(cls, value: str) -> str:
+        """
+        去除切块方法首尾空白并校验非空。
+
+        :param value: 原始切块方法
+        :return: 去除首尾空白后的切块方法
+        :raises ValueError: 切块方法去除空白后为空时抛出
+        """
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError('切块方法不能为空')
+        return stripped
 
 
 class AiKnowledgeRetrievalModel(BaseModel):

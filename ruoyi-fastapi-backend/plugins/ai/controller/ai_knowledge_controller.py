@@ -14,6 +14,7 @@ from plugins.ai.entity.vo.ai_knowledge_vo import (
     AiKnowledgeChatRequestModel,
     AiKnowledgeDatasetCreateModel,
     AiKnowledgeDatasetUpdateModel,
+    AiKnowledgeDocumentChunkMethodUpdateModel,
     AiKnowledgeParseModel,
     AiKnowledgeRetrievalModel,
 )
@@ -250,6 +251,29 @@ async def get_knowledge_document_detail(
 ) -> Response:
     data = await AiKnowledgeService.get_document(query_db, current_user, dataset_id, document_id)
     return ResponseUtil.success(data=data)
+
+
+@ai_knowledge_controller.put(
+    '/datasets/{dataset_id}/documents/{document_id}',
+    summary='修改单文档切块方法',
+    description='修改指定文档的切块方法（会清空旧分块并重置状态），可选立即提交重新解析',
+    dependencies=[UserInterfaceAuthDependency('ai:knowledge:list')],
+)
+async def update_knowledge_document_chunk_method(
+    dataset_id: Annotated[str, Path(description='知识库ID')],
+    document_id: Annotated[str, Path(description='文档ID')],
+    body: AiKnowledgeDocumentChunkMethodUpdateModel,
+    query_db: Annotated[AsyncSession, DBSessionDependency()],
+    current_user: Annotated[CurrentUserModel, CurrentUserDependency()],
+) -> Response:
+    result = await AiKnowledgeService.update_document_chunk_method(
+        query_db,
+        current_user,
+        dataset_id,
+        document_id,
+        body,
+    )
+    return ResponseUtil.success(msg=result['message'] or None, data=result['document'])
 
 
 @ai_knowledge_controller.post(

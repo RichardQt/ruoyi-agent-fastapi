@@ -255,6 +255,7 @@
             @open-upload="uploadDialogOpen = true"
             @parse="handleStartParse"
             @stop-parse="handleStopParse"
+            @rechunk="openRechunkDialog"
             @delete="handleDeleteDocuments"
             @inspect-chunks="(doc) => openDocDrawer(doc, 'chunks')"
             @inspect-graph="openDocGraph"
@@ -402,6 +403,14 @@
       :dataset-id="activeDataset?.id || ''"
       :document="graphDocument"
     />
+
+    <DocumentRechunkDialog
+      v-model="rechunkDialogOpen"
+      :document="rechunkDocument"
+      :dataset-chunk-method="activeDataset?.chunkMethod || 'naive'"
+      :submitting="rechunkSubmitting"
+      @submit="handleRechunkDocument"
+    />
   </div>
 </template>
 
@@ -439,6 +448,7 @@ import {
   stopParseDocuments,
   syncDatasets,
   updateDataset,
+  updateDocumentChunkMethod,
 } from '../../api/knowledge'
 import { extractErrorMessage, formatCount, normalizeRunStatus } from '../../utils/knowledge/format'
 import DatasetRail from './components/DatasetRail.vue'
@@ -447,6 +457,7 @@ import DocumentPanel from './components/DocumentPanel.vue'
 import DocumentUploadDialog from './components/DocumentUploadDialog.vue'
 import DocumentChunksDrawer from './components/DocumentChunksDrawer.vue'
 import DocumentGraphDialog from './components/DocumentGraphDialog.vue'
+import DocumentRechunkDialog from './components/DocumentRechunkDialog.vue'
 import RetrievalPanel from './components/RetrievalPanel.vue'
 import DatasetSettingsPanel from './components/DatasetSettingsPanel.vue'
 import './theme.css'
@@ -519,6 +530,9 @@ const chunksDrawerTab = ref('chunks')
 const inspectedDocument = ref(null)
 const graphDialogOpen = ref(false)
 const graphDocument = ref(null)
+const rechunkDialogOpen = ref(false)
+const rechunkDocument = ref(null)
+const rechunkSubmitting = ref(false)
 
 let searchDebounceTimer = null
 let pollTimer = null
@@ -639,6 +653,9 @@ async function fetchActiveDatasetDetail(datasetId) {
 async function fetchDocuments({ silent = false } = {}) {
   const datasetId = activeDatasetId.value
   if (!datasetId) return
+  const prevRunningIds = new Set(
+    documents.value.filter((doc) => normalizeRunStatus(doc.run).isRunning).map((doc) => doc.id)
+  )
   if (!silent) {
     loadingDocs.value = true
   }
@@ -650,9 +667,17 @@ async function fetchDocuments({ silent = false } = {}) {
       status: docStatusFilter.value || undefined,
     })
     if (activeDatasetId.value !== datasetId) return
-    documents.value = res?.rows || []
+    const nextRows = res?.rows || []
+    documents.value = nextRows
     docsTotal.value = Number(res?.total || 0)
     schedulePollingIfNeeded()
+    const finishedAny =
+      prevRunningIds.size > 0 &&
+      nextRows.some((doc) => prevRunningIds.has(doc.id) && !normalizeRunStatus(doc.run).isRunning)
+    if (finishedAny) {
+      fetchActiveDatasetDetail(datasetId)
+      fetchDatasets({ preserveSelection: true })
+    }
   } catch (error) {
     if (!silent) {
       ElMessage.error(extractErrorMessage(error, t('plugin.ai:knowledgeBase.loadDocsFailed')))
@@ -677,8 +702,7 @@ function schedulePollingIfNeeded() {
   if (hasRunning && activeDatasetId.value) {
     pollTimer = setTimeout(async () => {
       await fetchDocuments({ silent: true })
-      await fetchActiveDatasetDetail(activeDatasetId.value)
-    }, 3500)
+    }, 1500)
   }
 }
 
@@ -898,6 +922,45 @@ function openDocDrawer(doc, tab) {
 function openDocGraph(doc) {
   graphDocument.value = doc
   graphDialogOpen.value = true
+}
+
+function openRechunkDialog(doc) {
+  rechunkDocument.value = doc
+  rechunkDialogOpen.value = true
+}
+
+async function handleRechunkDocument({ chunkMethod, autoParse }) {
+  const datasetId = activeDataset.value?.id
+  const docId = rechunkDocument.value?.id
+  if (!datasetId || !docId) return
+  rechunkSubmitting.value = true
+  try {
+    const res = await updateDocumentChunkMethod(datasetId, docId, {
+      chunkMethod,
+      autoParse,
+    })
+    rechunkDialogOpen.value = false
+    const serverMsg = typeof res?.msg === 'string' ? res.msg.trim() : ''
+    const fallbackMsg = autoParse
+      ? t('plugin.ai:knowledgeBase.rechunkSuccessAutoParse')
+      : t('plugin.ai:knowledgeBase.rechunkSuccess')
+    ElMessage.success(serverMsg && serverMsg !== '操作成功' ? serverMsg : fallbackMsg)
+    await Promise.all([
+      fetchDocuments(),
+      fetchActiveDatasetDetail(datasetId),
+      fetchDatasets({ preserveSelection: true }),
+    ])
+    if (autoParse && !pollTimer && activeDatasetId.value === datasetId) {
+      pollTimer = setTimeout(async () => {
+        await fetchDocuments({ silent: true })
+        await fetchActiveDatasetDetail(datasetId)
+      }, 1200)
+    }
+  } catch (error) {
+    ElMessage.error(extractErrorMessage(error, t('plugin.ai:knowledgeBase.rechunkFailed')))
+  } finally {
+    rechunkSubmitting.value = false
+  }
 }
 
 function openDatasetGraph() {

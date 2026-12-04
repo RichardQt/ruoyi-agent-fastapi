@@ -1,18 +1,122 @@
 export const CHUNK_METHOD_OPTIONS = [
-  { value: 'naive', labelKey: 'knowledgeBase.chunkMethods.naive' },
-  { value: 'table', labelKey: 'knowledgeBase.chunkMethods.table' },
-  { value: 'qa', labelKey: 'knowledgeBase.chunkMethods.qa' },
-  { value: 'paper', labelKey: 'knowledgeBase.chunkMethods.paper' },
-  { value: 'book', labelKey: 'knowledgeBase.chunkMethods.book' },
-  { value: 'laws', labelKey: 'knowledgeBase.chunkMethods.laws' },
-  { value: 'manual', labelKey: 'knowledgeBase.chunkMethods.manual' },
-  { value: 'presentation', labelKey: 'knowledgeBase.chunkMethods.presentation' },
-  { value: 'one', labelKey: 'knowledgeBase.chunkMethods.one' },
-  { value: 'picture', labelKey: 'knowledgeBase.chunkMethods.picture' },
-  { value: 'email', labelKey: 'knowledgeBase.chunkMethods.email' },
-  { value: 'tag', labelKey: 'knowledgeBase.chunkMethods.tag' },
-  { value: 'knowledge_graph', labelKey: 'knowledgeBase.chunkMethods.knowledgeGraph' },
+  {
+    value: 'naive',
+    labelKey: 'knowledgeBase.chunkMethods.naive',
+    descKey: 'knowledgeBase.chunkMethodDescs.naive',
+    supportedExtensions: ['pdf', 'xlsx', 'xls', 'doc', 'docx', 'txt', 'md', 'markdown', 'csv'],
+  },
+  {
+    value: 'manual',
+    labelKey: 'knowledgeBase.chunkMethods.manual',
+    descKey: 'knowledgeBase.chunkMethodDescs.manual',
+    supportedExtensions: ['pdf', 'doc', 'docx'],
+  },
+  {
+    value: 'qa',
+    labelKey: 'knowledgeBase.chunkMethods.qa',
+    descKey: 'knowledgeBase.chunkMethodDescs.qa',
+    supportedExtensions: ['xlsx', 'xls', 'csv', 'txt', 'pdf', 'md', 'markdown', 'doc', 'docx'],
+  },
+  {
+    value: 'table',
+    labelKey: 'knowledgeBase.chunkMethods.table',
+    descKey: 'knowledgeBase.chunkMethodDescs.table',
+    supportedExtensions: ['xlsx', 'xls', 'txt', 'csv'],
+  },
+  {
+    value: 'paper',
+    labelKey: 'knowledgeBase.chunkMethods.paper',
+    descKey: 'knowledgeBase.chunkMethodDescs.paper',
+    supportedExtensions: ['pdf'],
+  },
+  {
+    value: 'book',
+    labelKey: 'knowledgeBase.chunkMethods.book',
+    descKey: 'knowledgeBase.chunkMethodDescs.book',
+    supportedExtensions: ['doc', 'docx', 'pdf', 'txt'],
+  },
+  {
+    value: 'laws',
+    labelKey: 'knowledgeBase.chunkMethods.laws',
+    descKey: 'knowledgeBase.chunkMethodDescs.laws',
+    supportedExtensions: ['doc', 'docx', 'pdf', 'txt'],
+  },
+  {
+    value: 'presentation',
+    labelKey: 'knowledgeBase.chunkMethods.presentation',
+    descKey: 'knowledgeBase.chunkMethodDescs.presentation',
+    supportedExtensions: ['ppt', 'pptx', 'pdf'],
+  },
+  {
+    value: 'picture',
+    labelKey: 'knowledgeBase.chunkMethods.picture',
+    descKey: 'knowledgeBase.chunkMethodDescs.picture',
+    supportedExtensions: ['png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp', 'tif', 'tiff'],
+  },
+  {
+    value: 'one',
+    labelKey: 'knowledgeBase.chunkMethods.one',
+    descKey: 'knowledgeBase.chunkMethodDescs.one',
+    supportedExtensions: ['doc', 'docx', 'pdf', 'txt'],
+  },
+  {
+    value: 'knowledge_graph',
+    labelKey: 'knowledgeBase.chunkMethods.knowledgeGraph',
+    descKey: 'knowledgeBase.chunkMethodDescs.knowledgeGraph',
+    supportedExtensions: null,
+  },
+  {
+    value: 'email',
+    labelKey: 'knowledgeBase.chunkMethods.email',
+    descKey: 'knowledgeBase.chunkMethodDescs.email',
+    supportedExtensions: ['eml'],
+  },
+  {
+    value: 'tag',
+    labelKey: 'knowledgeBase.chunkMethods.tag',
+    descKey: 'knowledgeBase.chunkMethodDescs.tag',
+    supportedExtensions: ['xlsx', 'xls', 'csv', 'txt'],
+  },
 ]
+
+const KNOWN_CHUNK_EXTENSIONS = new Set(
+  CHUNK_METHOD_OPTIONS.flatMap((opt) => opt.supportedExtensions || [])
+)
+
+export function getNormalizedFileExtension(name, suffix = '') {
+  const rawSuffix = String(suffix || '')
+    .trim()
+    .replace(/^\./, '')
+    .toLowerCase()
+  if (rawSuffix) return rawSuffix
+  const filename = String(name || '').trim()
+  const dot = filename.lastIndexOf('.')
+  if (dot > 0 && dot < filename.length - 1) {
+    return filename
+      .slice(dot + 1)
+      .trim()
+      .toLowerCase()
+  }
+  return ''
+}
+
+export function getSupportedChunkMethodOptions(name, suffix = '') {
+  const ext = getNormalizedFileExtension(name, suffix)
+  if (!ext || !KNOWN_CHUNK_EXTENSIONS.has(ext)) {
+    return CHUNK_METHOD_OPTIONS
+  }
+  return CHUNK_METHOD_OPTIONS.filter(
+    (opt) => opt.supportedExtensions === null || opt.supportedExtensions.includes(ext)
+  )
+}
+
+export function getChunkMethodOption(value) {
+  const key = String(value || '')
+    .trim()
+    .toLowerCase()
+  if (!key) return null
+  return CHUNK_METHOD_OPTIONS.find((opt) => opt.value === key) || null
+}
 
 export const DOCUMENT_STATUS_OPTIONS = [
   { value: '', labelKey: 'knowledgeBase.docStatus.all' },
@@ -65,6 +169,26 @@ export function formatPercent(progress) {
   if (!Number.isFinite(n) || n <= 0) return 0
   const scaled = n <= 1 ? n * 100 : n
   return Math.max(0, Math.min(100, Math.round(scaled)))
+}
+
+export function extractLatestProgressLine(progressMsg) {
+  if (!progressMsg) return ''
+  const lines = String(progressMsg)
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+  return lines.length > 0 ? lines[lines.length - 1] : ''
+}
+
+export function computeSmoothProgress(currentDisplay, realPercent, { maxCap = 92 } = {}) {
+  const real = Math.max(0, Math.min(100, Number(realPercent) || 0))
+  if (real >= 100) return 100
+  const current = Math.max(0, Math.min(maxCap, Number(currentDisplay) || 0))
+  const cappedReal = Math.min(maxCap, real)
+  if (cappedReal > current) return cappedReal
+  const base = Math.max(current, cappedReal)
+  if (base >= maxCap) return maxCap
+  return Math.min(maxCap, base + Math.max(0.6, (maxCap - base) * 0.06))
 }
 
 export function formatScore(score) {

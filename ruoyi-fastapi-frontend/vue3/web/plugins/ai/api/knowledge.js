@@ -102,6 +102,23 @@ export function getDocument(datasetId, documentId) {
   })
 }
 
+export function updateDocumentChunkMethod(datasetId, documentId, data) {
+  return request({
+    url:
+      '/ai/knowledge/datasets/' +
+      encodeURIComponent(datasetId) +
+      '/documents/' +
+      encodeURIComponent(documentId),
+    method: 'put',
+    data,
+    timeout: 30000,
+    skipErrorMessage: true,
+    headers: {
+      repeatSubmit: false,
+    },
+  })
+}
+
 export function uploadDocument(datasetId, file, onProgress) {
   const formData = new FormData()
   formData.append('file', file)

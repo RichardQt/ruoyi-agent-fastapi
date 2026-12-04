@@ -16,8 +16,10 @@ from plugins.ai.dao.ai_knowledge_dao import AiKnowledgeDao
 from plugins.ai.entity.do.ai_knowledge_do import AiKnowledgeDatasetMeta
 from plugins.ai.entity.do.ai_model_do import AiModels
 from plugins.ai.entity.vo.ai_knowledge_vo import (
+    CHUNK_METHODS,
     AiKnowledgeDatasetCreateModel,
     AiKnowledgeDatasetUpdateModel,
+    AiKnowledgeDocumentChunkMethodUpdateModel,
     AiKnowledgeRetrievalModel,
 )
 from plugins.ai.service.ai_knowledge_client import AiKnowledgeClient
@@ -740,5 +742,174 @@ async def test_kgraph_service_endpoints_and_validation(monkeypatch: pytest.Monke
             with pytest.raises(HTTPException) as bad_hops:
                 await AiKnowledgeService.get_kgraph_neighbors(db, viewer, 'ds-pub', vid='StarTech', hops=11)
             assert bad_hops.value.status_code == HTTPStatus.BAD_REQUEST
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_update_document_chunk_method_flow(monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: PLR0915
+    """验证单文档修改切块方法、枚举校验、权限拦截与上游错误码映射。"""
+    engine = create_async_engine('sqlite+aiosqlite:///:memory:')
+    session_maker = async_sessionmaker(bind=engine, expire_on_commit=False)
+    captured: list[tuple[str, str, dict[str, Any] | None]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        """
+        模拟上游单文档切块方法接口的成功与各类错误响应。
+
+        :param request: 收到的 HTTP 请求
+        :return: 按文档 ID 与请求体构造的模拟响应
+        """
+        body: dict[str, Any] | None = None
+        if request.content and 'application/json' in request.headers.get('content-type', ''):
+            body = json.loads(request.content.decode('utf-8'))
+        captured.append((request.method, request.url.path, body))
+
+        if request.url.path == '/api/kb/datasets/ds-pub/documents/doc-1' and request.method == 'PUT':
+            assert body is not None
+            auto_parse = bool(body.get('auto_parse'))
+            return httpx.Response(
+                200,
+                json={
+                    'code': 0,
+                    'message': (
+                        f"文档切块方法已修改为 '{body['chunk_method']}'，已提交重新解析"
+                        if auto_parse
+                        else f"文档切块方法已修改为 '{body['chunk_method']}'，旧 chunks 已清空，请调用 POST /api/kb/datasets/ds-pub/parse 重新解析后生效"
+                    ),
+                    'data': {
+                        'id': 'doc-1',
+                        'dataset_id': 'ds-pub',
+                        'name': 'contract.pdf',
+                        'chunk_method': body['chunk_method'],
+                        'chunk_count': 0,
+                        'run': 'RUNNING' if auto_parse else 'UNSTART',
+                        'progress': 0.0,
+                    },
+                },
+            )
+        if request.url.path == '/api/kb/datasets/ds-pub/documents/doc-missing' and request.method == 'PUT':
+            return httpx.Response(404, json={'detail': {'code': 404, 'message': '文档不存在'}})
+        if request.url.path == '/api/kb/datasets/ds-pub/documents/doc-running' and request.method == 'PUT':
+            return httpx.Response(409, json={'detail': {'code': 409, 'message': '文档正在解析中，请等待完成或取消'}})
+        if request.url.path == '/api/kb/datasets/ds-pub/documents/doc-legacy' and request.method == 'PUT':
+            return httpx.Response(
+                501,
+                json={'detail': {'code': 501, 'message': '当前 RAGFlow 版本不支持单文档修改切块方法，请升级'}},
+            )
+        if request.url.path == '/api/kb/datasets/ds-pub/documents/doc-badgw' and request.method == 'PUT':
+            return httpx.Response(502, json={'detail': {'code': 502, 'message': '上游 RAGFlow 服务不可达'}})
+        return httpx.Response(404, json={'detail': {'code': 404, 'message': 'not found'}})
+
+    mock_client = AiKnowledgeClient(
+        settings=KbServiceSettings(base_url='https://kb.test'),
+        transport=httpx.MockTransport(handler),
+    )
+    monkeypatch.setattr(AiKnowledgeService, 'client', mock_client)
+
+    owner = _make_user(USER_A_ID, 'alice', '普通用户A')
+    other_user = _make_user(USER_B_ID, 'bob', '普通用户B')
+
+    try:
+        async with engine.begin() as conn:
+            await conn.run_sync(
+                Base.metadata.create_all,
+                tables=[SysUser.get_table(), AiKnowledgeDatasetMeta.get_table()],
+            )
+
+        async with session_maker() as db:
+            db.add_all(
+                [
+                    SysUser(user_id=USER_A_ID, user_name='alice', nick_name='普通用户A'),
+                    SysUser(user_id=USER_B_ID, user_name='bob', nick_name='普通用户B'),
+                ]
+            )
+            await AiKnowledgeDao.upsert_meta(
+                db,
+                'ds-pub',
+                owner_user_id=USER_A_ID,
+                owner_user_name='普通用户A',
+                owner_is_admin='0',
+                visibility='public',
+            )
+            await db.commit()
+
+            # 1. 正常修改为 qa（auto_parse=False）
+            res1 = await AiKnowledgeService.update_document_chunk_method(
+                db,
+                owner,
+                'ds-pub',
+                'doc-1',
+                AiKnowledgeDocumentChunkMethodUpdateModel(chunk_method='qa', auto_parse=False),
+            )
+            assert captured[-1] == (
+                'PUT',
+                '/api/kb/datasets/ds-pub/documents/doc-1',
+                {'chunk_method': 'qa', 'auto_parse': False},
+            )
+            assert res1['document']['chunkMethod'] == 'qa'
+            assert res1['document']['chunkCount'] == 0
+            assert res1['document']['run'] == 'UNSTART'
+            assert '已修改为' in res1['message']
+
+            # 2. 目标值与当前值相同且 auto_parse=True 时也正常成功
+            res2 = await AiKnowledgeService.update_document_chunk_method(
+                db,
+                owner,
+                'ds-pub',
+                'doc-1',
+                AiKnowledgeDocumentChunkMethodUpdateModel(chunk_method='qa', auto_parse=True),
+            )
+            assert captured[-1] == (
+                'PUT',
+                '/api/kb/datasets/ds-pub/documents/doc-1',
+                {'chunk_method': 'qa', 'auto_parse': True},
+            )
+            assert res2['document']['run'] == 'RUNNING'
+            assert '已提交重新解析' in res2['message']
+
+            # 3. 非法枚举值在本地返回 400 并列出全部可选值，不请求上游
+            before_count = len(captured)
+            with pytest.raises(HTTPException) as bad_method:
+                await AiKnowledgeService.update_document_chunk_method(
+                    db,
+                    owner,
+                    'ds-pub',
+                    'doc-1',
+                    AiKnowledgeDocumentChunkMethodUpdateModel(chunk_method='bad_method'),
+                )
+            assert len(captured) == before_count
+            assert bad_method.value.status_code == HTTPStatus.BAD_REQUEST
+            for valid_method in CHUNK_METHODS:
+                assert valid_method in str(bad_method.value.detail)
+
+            # 4. 非所有者普通用户无权修改公开知识库文档
+            with pytest.raises(HTTPException) as forbidden:
+                await AiKnowledgeService.update_document_chunk_method(
+                    db,
+                    other_user,
+                    'ds-pub',
+                    'doc-1',
+                    AiKnowledgeDocumentChunkMethodUpdateModel(chunk_method='qa'),
+                )
+            assert forbidden.value.status_code == HTTPStatus.FORBIDDEN
+
+            # 5. 上游 404 / 409 / 501 / 502 状态码与错误消息透传
+            for doc_id, expected_status, expected_msg in (
+                ('doc-missing', HTTPStatus.NOT_FOUND, '文档不存在'),
+                ('doc-running', HTTPStatus.CONFLICT, '文档正在解析中'),
+                ('doc-legacy', HTTPStatus.NOT_IMPLEMENTED, '升级'),
+                ('doc-badgw', HTTPStatus.BAD_GATEWAY, '不可达'),
+            ):
+                with pytest.raises(HTTPException) as upstream_err:
+                    await AiKnowledgeService.update_document_chunk_method(
+                        db,
+                        owner,
+                        'ds-pub',
+                        doc_id,
+                        AiKnowledgeDocumentChunkMethodUpdateModel(chunk_method='naive'),
+                    )
+                assert upstream_err.value.status_code == expected_status
+                assert expected_msg in str(upstream_err.value.detail)
     finally:
         await engine.dispose()

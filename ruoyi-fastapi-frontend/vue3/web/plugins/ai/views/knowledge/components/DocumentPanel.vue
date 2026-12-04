@@ -191,30 +191,64 @@
         </el-table-column>
 
         <el-table-column
+          :label="t('plugin.ai:knowledgeBase.colChunkMethod')"
+          width="136"
+          show-overflow-tooltip
+        >
+          <template #default="{ row }">
+            <el-tag
+              size="small"
+              effect="plain"
+              class="kb-method-tag"
+              :title="row.chunkMethod || dataset.chunkMethod || 'naive'"
+            >
+              {{ chunkMethodLabel(row.chunkMethod || dataset.chunkMethod) }}
+            </el-tag>
+          </template>
+        </el-table-column>
+
+        <el-table-column
           :label="t('plugin.ai:knowledgeBase.colParseStatus')"
-          width="176"
+          width="196"
         >
           <template #default="{ row }">
             <div class="kb-status-cell">
-              <el-tag
-                size="small"
-                :type="statusMeta(row.run).tone"
-                effect="light"
-                class="kb-status-tag"
-                @click="$emit('inspect-detail', row)"
+              <el-tooltip
+                :disabled="!latestStageText(row)"
+                :content="latestStageText(row)"
+                placement="top"
               >
-                {{ t('plugin.ai:knowledgeBase.docStatus.' + statusMeta(row.run).key) }}
-                <template v-if="statusMeta(row.run).isRunning">
-                  · {{ formatPercent(row.progress) }}%
-                </template>
-              </el-tag>
+                <el-tag
+                  size="small"
+                  :type="statusMeta(row.run).tone"
+                  effect="light"
+                  class="kb-status-tag"
+                  @click="$emit('inspect-detail', row)"
+                >
+                  {{ t('plugin.ai:knowledgeBase.docStatus.' + statusMeta(row.run).key) }}
+                  <template v-if="isProgressVisible(row)">
+                    · {{ displayPercent(row) }}%
+                  </template>
+                </el-tag>
+              </el-tooltip>
               <el-progress
-                v-if="statusMeta(row.run).isRunning"
-                :percentage="formatPercent(row.progress)"
-                :stroke-width="3"
+                v-if="isProgressVisible(row)"
+                :percentage="displayPercent(row)"
+                :status="finishingMap[row.id] ? 'success' : undefined"
+                :striped="!finishingMap[row.id]"
+                :striped-flow="!finishingMap[row.id]"
+                :duration="10"
+                :stroke-width="5"
                 :show-text="false"
                 class="kb-status-progress"
               />
+              <span
+                v-if="statusMeta(row.run).isRunning && latestStageText(row)"
+                class="kb-status-stage"
+                :title="latestStageText(row)"
+              >
+                {{ latestStageText(row) }}
+              </span>
             </div>
           </template>
         </el-table-column>
@@ -252,7 +286,7 @@
 
         <el-table-column
           :label="t('plugin.ai:actions')"
-          :width="dataset.canManage ? 276 : 180"
+          :width="dataset.canManage ? 348 : 180"
           fixed="right"
         >
           <template #default="{ row }">
@@ -301,6 +335,24 @@
                   {{ t('plugin.ai:knowledgeBase.actionParse') }}
                 </el-button>
 
+                <el-tooltip
+                  :disabled="!statusMeta(row.run).isRunning"
+                  :content="t('plugin.ai:knowledgeBase.actionRechunkDisabledRunning')"
+                  placement="top"
+                >
+                  <span class="kb-row-action-wrap">
+                    <el-button
+                      link
+                      type="primary"
+                      size="small"
+                      :disabled="statusMeta(row.run).isRunning"
+                      @click="$emit('rechunk', row)"
+                    >
+                      {{ t('plugin.ai:knowledgeBase.actionRechunk') }}
+                    </el-button>
+                  </span>
+                </el-tooltip>
+
                 <el-button
                   link
                   type="danger"
@@ -335,7 +387,7 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import {
   Delete,
   Document,
@@ -349,10 +401,13 @@ import {
 import { useI18n } from '../../../i18n'
 import {
   DOCUMENT_STATUS_OPTIONS,
+  computeSmoothProgress,
+  extractLatestProgressLine,
   formatBytes,
   formatCount,
   formatDateTime,
   formatPercent,
+  getChunkMethodOption,
   getFileExtension,
   normalizeRunStatus,
 } from '../../../utils/knowledge/format'
@@ -378,6 +433,7 @@ defineEmits([
   'open-upload',
   'parse',
   'stop-parse',
+  'rechunk',
   'delete',
   'inspect-chunks',
   'inspect-graph',
@@ -386,21 +442,161 @@ defineEmits([
 
 const { t } = useI18n()
 const selectedDocs = ref([])
+const smoothProgressMap = ref({})
+const finishingMap = ref({})
+const prevRunMap = new Map()
+const finishTimers = new Map()
+let creepTimer = null
 
 const selectedDocIds = computed(() => selectedDocs.value.map((d) => d.id))
 const hasRunningDocs = computed(() =>
   props.documents.some((doc) => normalizeRunStatus(doc.run).isRunning)
 )
 
+function stopCreepTimer() {
+  if (creepTimer) {
+    clearInterval(creepTimer)
+    creepTimer = null
+  }
+}
+
+function clearFinishTimer(docId) {
+  const timer = finishTimers.get(docId)
+  if (timer) {
+    clearTimeout(timer)
+    finishTimers.delete(docId)
+  }
+}
+
+function resetProgressTracking() {
+  stopCreepTimer()
+  for (const timer of finishTimers.values()) {
+    clearTimeout(timer)
+  }
+  finishTimers.clear()
+  prevRunMap.clear()
+  smoothProgressMap.value = {}
+  finishingMap.value = {}
+}
+
+function stepRunningProgress() {
+  const nextMap = { ...smoothProgressMap.value }
+  let changed = false
+  for (const doc of props.documents) {
+    if (!normalizeRunStatus(doc.run).isRunning) continue
+    const realPct = formatPercent(doc.progress)
+    const current = nextMap[doc.id] ?? realPct
+    const nextVal = computeSmoothProgress(current, realPct)
+    if (nextVal !== current) {
+      nextMap[doc.id] = nextVal
+      changed = true
+    }
+  }
+  if (changed) {
+    smoothProgressMap.value = nextMap
+  }
+}
+
+function syncCreepTimer() {
+  if (hasRunningDocs.value) {
+    if (!creepTimer) {
+      creepTimer = setInterval(stepRunningProgress, 500)
+    }
+  } else {
+    stopCreepTimer()
+  }
+}
+
 watch(
   () => props.dataset?.id,
   () => {
     selectedDocs.value = []
+    resetProgressTracking()
   }
 )
 
+watch(
+  () => props.documents,
+  (docs) => {
+    const nextSmooth = { ...smoothProgressMap.value }
+    const nextFinishing = { ...finishingMap.value }
+    const activeIds = new Set()
+
+    for (const doc of docs || []) {
+      if (!doc?.id) continue
+      activeIds.add(doc.id)
+      const meta = normalizeRunStatus(doc.run)
+      const prevKey = prevRunMap.get(doc.id)
+      const realPct = formatPercent(doc.progress)
+
+      if (meta.isRunning) {
+        clearFinishTimer(doc.id)
+        delete nextFinishing[doc.id]
+        const prevDisplay = nextSmooth[doc.id] ?? 0
+        nextSmooth[doc.id] = Math.max(prevDisplay, Math.min(92, Math.max(realPct, 1)))
+      } else if (prevKey === 'running' && meta.key === 'done') {
+        clearFinishTimer(doc.id)
+        nextFinishing[doc.id] = true
+        nextSmooth[doc.id] = 100
+        const docId = doc.id
+        const timer = setTimeout(() => {
+          finishTimers.delete(docId)
+          const updatedFinishing = { ...finishingMap.value }
+          delete updatedFinishing[docId]
+          finishingMap.value = updatedFinishing
+          const updatedSmooth = { ...smoothProgressMap.value }
+          delete updatedSmooth[docId]
+          smoothProgressMap.value = updatedSmooth
+        }, 650)
+        finishTimers.set(doc.id, timer)
+      } else if (!nextFinishing[doc.id]) {
+        clearFinishTimer(doc.id)
+        delete nextSmooth[doc.id]
+      }
+      prevRunMap.set(doc.id, meta.key)
+    }
+
+    for (const id of Object.keys(nextSmooth)) {
+      if (!activeIds.has(id) && !nextFinishing[id]) {
+        delete nextSmooth[id]
+      }
+    }
+
+    smoothProgressMap.value = nextSmooth
+    finishingMap.value = nextFinishing
+    syncCreepTimer()
+  },
+  { deep: true, immediate: true }
+)
+
+onBeforeUnmount(() => {
+  resetProgressTracking()
+})
+
 function statusMeta(run) {
   return normalizeRunStatus(run)
+}
+
+function isProgressVisible(row) {
+  return statusMeta(row.run).isRunning || Boolean(finishingMap.value[row.id])
+}
+
+function displayPercent(row) {
+  const val = smoothProgressMap.value[row.id]
+  if (typeof val === 'number' && Number.isFinite(val)) {
+    return Math.max(0, Math.min(100, Math.round(val)))
+  }
+  return formatPercent(row.progress)
+}
+
+function latestStageText(row) {
+  return extractLatestProgressLine(row?.progressMsg)
+}
+
+function chunkMethodLabel(method) {
+  const opt = getChunkMethodOption(method)
+  if (opt) return t('plugin.ai:' + opt.labelKey)
+  return method || 'naive'
 }
 
 function handleSelectionChange(rows) {
@@ -572,13 +768,38 @@ function handleSelectionChange(rows) {
 }
 
 .kb-status-progress {
-  width: 118px;
+  width: 148px;
+}
+
+.kb-status-progress :deep(.el-progress-bar__inner) {
+  transition: width 480ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.kb-status-stage {
+  max-width: 168px;
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--kb-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .kb-row-actions {
   display: flex;
   align-items: center;
   gap: 4px;
+}
+
+.kb-row-action-wrap {
+  display: inline-flex;
+  align-items: center;
+}
+
+.kb-method-tag {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .kb-docs__pager {

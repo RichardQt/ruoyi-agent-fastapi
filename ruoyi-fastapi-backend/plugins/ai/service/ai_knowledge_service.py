@@ -8,8 +8,10 @@ from module_admin.entity.vo.user_vo import CurrentUserModel
 from plugins.ai.dao.ai_knowledge_dao import AiKnowledgeDao
 from plugins.ai.entity.do.ai_knowledge_do import AiKnowledgeDatasetMeta
 from plugins.ai.entity.vo.ai_knowledge_vo import (
+    CHUNK_METHODS,
     AiKnowledgeDatasetCreateModel,
     AiKnowledgeDatasetUpdateModel,
+    AiKnowledgeDocumentChunkMethodUpdateModel,
     AiKnowledgeRetrievalModel,
 )
 from plugins.ai.service.ai_knowledge_client import AiKnowledgeClient, ai_knowledge_client
@@ -24,6 +26,7 @@ KGRAPH_MAX_HOPS = 10
 KGRAPH_MIN_SYMBOL_SIZE = 20.0
 KGRAPH_MAX_SYMBOL_SIZE = 60.0
 KGRAPH_VALID_MODES = frozenset({'discovery', 'flexible', 'strict'})
+CHUNK_METHODS_SET = frozenset(CHUNK_METHODS)
 
 _RAGFLOW_PROVIDER_MAP: dict[str, str] = {
     'siliconflow': 'SILICONFLOW',
@@ -856,6 +859,64 @@ class AiKnowledgeService:
         if not isinstance(payload, dict):
             raise HTTPException(status_code=404, detail='文档不存在')
         return cls._serialize_document(payload)
+
+    @classmethod
+    async def update_document_chunk_method(
+        cls,
+        db: AsyncSession,
+        current_user: CurrentUserModel,
+        dataset_id: str,
+        document_id: str,
+        body: AiKnowledgeDocumentChunkMethodUpdateModel,
+    ) -> dict[str, Any]:
+        """
+        修改单个文档的切块方法，清空旧分块并可选立即提交重新解析。
+
+        :param db: 数据库会话
+        :param current_user: 当前登录用户信息
+        :param dataset_id: 知识库标识
+        :param document_id: 文档标识
+        :param body: 切块方法修改请求参数
+        :return: 包含序列化文档、上游提示语与是否自动解析标记的结果字典
+        :raises HTTPException: 无管理权限抛出 403，切块方法不在枚举抛出 400
+        """
+        await cls._require_dataset_access(db, current_user, dataset_id, require_manage=True)
+        method = (body.chunk_method or '').strip()
+        if method not in CHUNK_METHODS_SET:
+            raise HTTPException(
+                status_code=400,
+                detail=f"不支持的切块方法 '{method}'，可选值：{', '.join(CHUNK_METHODS)}",
+            )
+
+        raw_envelope = await cls.client.request(
+            'PUT',
+            f'/api/kb/datasets/{dataset_id}/documents/{document_id}',
+            json={'chunk_method': method, 'auto_parse': bool(body.auto_parse)},
+            unwrap=False,
+        )
+        payload = cls.client.unwrap_envelope(raw_envelope)
+        upstream_message = (
+            raw_envelope['message'].strip()
+            if isinstance(raw_envelope, dict) and isinstance(raw_envelope.get('message'), str)
+            else ''
+        )
+        doc = (
+            cls._serialize_document(payload)
+            if isinstance(payload, dict)
+            else {
+                'id': document_id,
+                'datasetId': dataset_id,
+                'chunkMethod': method,
+                'chunkCount': 0,
+                'run': 'UNSTART',
+                'progress': 0.0,
+            }
+        )
+        return {
+            'document': doc,
+            'message': upstream_message,
+            'autoParse': bool(body.auto_parse),
+        }
 
     @classmethod
     async def upload_document(

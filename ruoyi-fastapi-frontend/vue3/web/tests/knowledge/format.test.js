@@ -1,13 +1,19 @@
 import assert from 'node:assert/strict'
 import {
+  CHUNK_METHOD_OPTIONS,
+  computeSmoothProgress,
   extractErrorMessage,
+  extractLatestProgressLine,
   formatBytes,
   formatCount,
   formatDateTime,
   formatDurationSeconds,
   formatPercent,
   formatScore,
+  getChunkMethodOption,
   getFileExtension,
+  getNormalizedFileExtension,
+  getSupportedChunkMethodOptions,
   normalizeRunStatus,
 } from '../../plugins/ai/utils/knowledge/format.js'
 
@@ -61,6 +67,81 @@ function run() {
   )
   assert.equal(extractErrorMessage({ message: 'Network Error' }, 'fallback'), 'Network Error')
   assert.equal(extractErrorMessage(null, 'fallback'), 'fallback')
+
+  assert.equal(CHUNK_METHOD_OPTIONS.length, 13)
+  assert.deepEqual(
+    CHUNK_METHOD_OPTIONS.map((item) => item.value),
+    [
+      'naive',
+      'manual',
+      'qa',
+      'table',
+      'paper',
+      'book',
+      'laws',
+      'presentation',
+      'picture',
+      'one',
+      'knowledge_graph',
+      'email',
+      'tag',
+    ]
+  )
+  assert.ok(CHUNK_METHOD_OPTIONS.every((item) => item.labelKey && item.descKey))
+  assert.equal(getChunkMethodOption('QA')?.value, 'qa')
+  assert.equal(getChunkMethodOption('knowledge_graph')?.descKey, 'knowledgeBase.chunkMethodDescs.knowledgeGraph')
+  assert.equal(getChunkMethodOption('bad_method'), null)
+
+  assert.equal(extractLatestProgressLine(''), '')
+  assert.equal(
+    extractLatestProgressLine('11:45:01 Start parsing\n\n  11:45:03 Extracting QA pairs  \n'),
+    '11:45:03 Extracting QA pairs'
+  )
+
+  assert.equal(computeSmoothProgress(7, 100), 100)
+  assert.equal(computeSmoothProgress(7, 25), 25)
+  const crept = computeSmoothProgress(7, 7)
+  assert.ok(crept > 7 && crept < 92)
+  assert.equal(computeSmoothProgress(92, 7), 92)
+
+  assert.equal(getNormalizedFileExtension('notes.markdown'), 'markdown')
+  assert.equal(getNormalizedFileExtension('contract.DOCX', '.docx'), 'docx')
+  assert.equal(getNormalizedFileExtension('README'), '')
+
+  assert.deepEqual(
+    getSupportedChunkMethodOptions('contract.docx').map((item) => item.value),
+    ['naive', 'manual', 'qa', 'book', 'laws', 'one', 'knowledge_graph']
+  )
+  assert.deepEqual(
+    getSupportedChunkMethodOptions('a.doc').map((item) => item.value),
+    ['naive', 'manual', 'qa', 'book', 'laws', 'one', 'knowledge_graph']
+  )
+  assert.deepEqual(
+    getSupportedChunkMethodOptions('paper.pdf').map((item) => item.value),
+    ['naive', 'manual', 'qa', 'paper', 'book', 'laws', 'presentation', 'one', 'knowledge_graph']
+  )
+  assert.deepEqual(
+    getSupportedChunkMethodOptions('data.xlsx').map((item) => item.value),
+    ['naive', 'qa', 'table', 'knowledge_graph', 'tag']
+  )
+  assert.deepEqual(
+    getSupportedChunkMethodOptions('slides.pptx').map((item) => item.value),
+    ['presentation', 'knowledge_graph']
+  )
+  assert.deepEqual(
+    getSupportedChunkMethodOptions('scan.png').map((item) => item.value),
+    ['picture', 'knowledge_graph']
+  )
+  assert.deepEqual(
+    getSupportedChunkMethodOptions('mail.eml').map((item) => item.value),
+    ['knowledge_graph', 'email']
+  )
+  assert.deepEqual(
+    getSupportedChunkMethodOptions('notes.markdown').map((item) => item.value),
+    ['naive', 'qa', 'knowledge_graph']
+  )
+  assert.equal(getSupportedChunkMethodOptions('README').length, 13)
+  assert.equal(getSupportedChunkMethodOptions('file.unknown').length, 13)
 
   console.log('knowledge format tests passed')
 }
